@@ -18,6 +18,9 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
   -webkit-font-smoothing: antialiased; overscroll-behavior: none; }
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input, textarea { -webkit-user-select: text; user-select: text; font: inherit; }
+/* επιτρέπει Αντιγραφή / Επικόλληση στα πεδία κειμένου και στις σημειώσεις */
+input, textarea, .note-box, .notes-text, .sheet .head, .dialog .msg {
+  -webkit-touch-callout: default; -webkit-user-select: text; user-select: text; }
 button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
 .hidden { display: none !important; }
 
