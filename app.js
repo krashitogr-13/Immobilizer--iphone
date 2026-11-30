@@ -408,8 +408,11 @@ async function renderHome() {
       <button class="icon-btn" id="homeMore">${svg('more')}</button>
     </div>
     <div class="search">${svg('search')}<input id="search" type="search" placeholder="Αναζήτηση μάρκας ή σημείωσης…" value="${esc(searchText)}" autocomplete="off"></div>
-    ${!isStandalone() && isIOS() ? `<div class="banner" id="installBanner"><div class="bicon g-pink">${svg('add')}</div>
-      <div class="btext"><b>Πρόσθεσέ την στην αρχική οθόνη</b><br>για να ανοίγει σαν εφαρμογή.</div><button class="pill-btn" id="howInstall">Πώς;</button></div>` : ''}
+    ${!isStandalone() && isIOS() ? (inAppBrowser()
+      ? `<div class="banner" style="border-color:#FF6F7F"><div class="bicon g-red">${svg('share')}</div>
+      <div class="btext"><b>Άνοιξέ την στο Safari!</b><br>Πάτα τις ••• πάνω δεξιά → «Άνοιγμα στο Safari». Από εδώ δεν μπαίνει στην αρχική οθόνη.</div></div>`
+      : `<div class="banner" id="installBanner"><div class="bicon g-pink">${svg('add')}</div>
+      <div class="btext"><b>Πρόσθεσέ την στην αρχική οθόνη</b><br>για να ανοίγει σαν εφαρμογή.</div><button class="pill-btn" id="howInstall">Πώς;</button></div>`) : ''}
     ${showBanner ? `<div class="banner"><div class="bicon">${svg('backup')}</div>
       <div class="btext">${last ? `Έχεις ${days} μέρες χωρίς backup.` : 'Δεν έχεις κάνει ποτέ backup.'}<br>Κάνε ένα για να μη χαθεί τίποτα.</div>
       <button class="pill-btn" id="backupNow">Backup</button><button class="x-btn" id="backupLater">✕</button></div>` : ''}
@@ -1238,6 +1241,7 @@ document.addEventListener('visibilitychange', () => {
 
 /* ======================= Εγκατάσταση ======================= */
 const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const inAppBrowser = () => /FBAN|FBAV|FB_IAB|FBIOS|Messenger|Instagram|Line\/|WhatsApp|Viber|GSA\//.test(navigator.userAgent);
 const isStandalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 function showInstallHelp() {
   dialog({
