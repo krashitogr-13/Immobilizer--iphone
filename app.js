@@ -1120,7 +1120,7 @@ const Sync = {
   kick() {
     if (!Sync.configured() || !Sync.loggedIn()) return;
     clearTimeout(Sync.timer);
-    Sync.timer = setTimeout(() => Sync.now(), 2500);
+    Sync.timer = setTimeout(() => Sync.now(), 800);
   },
 
   async http(method, path, { body, type, tok, prefer, raw } = {}) {
@@ -1231,12 +1231,12 @@ const Sync = {
   async pullBrands(tok, me) {
     let since = this.s.svBrands || 0, n = 0;
     const rows = await this.getAll('brands', since, tok);
+    const all = rows.length ? await DB.all('brands') : [];
     for (const o of rows) {
       since = Math.max(since, o.sv);
-      const all = await DB.all('brands');
       let b = all.find(x => x.uid === o.uid);
       if (o.deleted) {
-        if (b) { for (const it of await DB.byBrand(b.id)) { await DB.rawDel('items', it.id); await DB.rawDel('files', it.id); } await DB.rawDel('brands', b.id); n++; }
+        if (b) { for (const it of await DB.byBrand(b.id)) { await DB.rawDel('items', it.id); await DB.rawDel('files', it.id); } await DB.rawDel('brands', b.id); all.splice(all.indexOf(b), 1); n++; }
         continue;
       }
       if (!b) { // ίδιο όνομα (π.χ. έτοιμες μάρκες) → ένωση
@@ -1257,7 +1257,8 @@ const Sync = {
         if (blob) { b.logo = blob; b.logoFile = o.logo; try { b.color = await dominantColor(blob); } catch (e) { } }
       }
       b.updated = o.updated || 0; b.dirty = 0;
-      await DB.rawPut('brands', b);
+      const bid = await DB.rawPut('brands', b);
+      if (!b.id) { b.id = bid; all.push(b); }
       n++;
     }
     this.save({ svBrands: since });
@@ -1271,6 +1272,10 @@ const Sync = {
     const byUid = new Map(items.map(i => [i.uid, i]));
     const brands = await DB.all('brands');
     const brandByUid = new Map(brands.map(b => [b.uid, b]));
+    // κατέβασμα 4 αρχείων ταυτόχρονα
+    const need = rows.filter(o => !o.deleted && o.kind !== 'link' && o.file && (!byUid.get(o.uid) || byUid.get(o.uid).file !== o.file));
+    const pre = new Map();
+    await parallel(need, 4, async o => { pre.set(o.uid, await this.download(tok, me, o.file, o.mime)); });
     for (const o of rows) {
       const local = byUid.get(o.uid);
       if (o.deleted) {
@@ -1290,7 +1295,7 @@ const Sync = {
         it.type = o.kind || 'photo';
         it.duration = o.duration || 0;
         if (!local || local.file !== o.file) {
-          blob = await this.download(tok, me, o.file, o.mime);
+          blob = pre.has(o.uid) ? pre.get(o.uid) : await this.download(tok, me, o.file, o.mime);
           if (!blob) { since = Math.max(since, o.sv); continue; } // δεν ανέβηκε ακόμα
           it.mime = blob.type; it.name = o.file;
           try {
@@ -1325,52 +1330,70 @@ const Sync = {
   },
 
   async pushBrands(tok, me) {
+    const dirty = [];
     for (const b of await DB.all('brands')) {
       if (!b.uid) { b.uid = newUid(); b.updated = b.created || Date.now(); b.dirty = 1; await DB.rawPut('brands', b); }
-      if (!b.dirty) continue;
-      if (b.logo && !b.logoFile) {
-        const name = `logo_${b.uid}_${Date.now()}.png`;
-        if (await this.upload(tok, me, name, b.logo)) {
-          const cur = await DB.get('brands', b.id);
-          cur.logoFile = name; await DB.rawPut('brands', cur); b.logoFile = name;
-        }
-      }
-      await this.upsert('brands', [{ uid: b.uid, name: b.name, notes: b.notes || null, logo: b.logo ? (b.logoFile || null) : null,
-        created: b.created || b.updated, updated: b.updated, deleted: false }], tok);
-      await this.clean('brands', b.id, b.updated);
+      if (b.dirty) dirty.push(b);
     }
+    if (!dirty.length) return;
+    await parallel(dirty.filter(b => b.logo && !b.logoFile), 4, async b => {
+      const name = `logo_${b.uid}_${Date.now()}.png`;
+      if (await this.upload(tok, me, name, b.logo)) {
+        const cur = await DB.get('brands', b.id);
+        if (cur) { cur.logoFile = name; await DB.rawPut('brands', cur); }
+        b.logoFile = name;
+      }
+    });
+    await this.upsert('brands', dirty.map(b => ({ uid: b.uid, name: b.name, notes: b.notes || null, logo: b.logo ? (b.logoFile || null) : null,
+      created: b.created || b.updated, updated: b.updated, deleted: false })), tok);
+    for (const b of dirty) await this.clean('brands', b.id, b.updated);
   },
 
   async pushItems(tok, me) {
     const brands = new Map((await DB.all('brands')).map(b => [b.id, b]));
+    const dirty = [];
     for (const it of await DB.all('items')) {
       if (!it.uid) { it.uid = newUid(); it.updated = it.created || Date.now(); it.dirty = 1; await DB.rawPut('items', it); }
-      if (!it.dirty) continue;
       const b = brands.get(it.brandId);
-      if (!b || !b.uid) continue;
+      if (it.dirty && b && b.uid) dirty.push(it);
+    }
+    if (!dirty.length) return;
+    const rows = [], done = [];
+    await parallel(dirty, 4, async it => {
+      const b = brands.get(it.brandId);
       const row = { uid: it.uid, brand_uid: b.uid, note: it.note || null, date: it.date || null, created: it.created || it.updated, updated: it.updated, deleted: false };
       if (it.type === 'link') {
-        Object.assign(row, { kind: 'link', url: it.url, title: it.title || null });
+        Object.assign(row, { kind: 'link', url: it.url, title: it.title || null, file: null, mime: null, duration: 0 });
       } else {
         const blob = await DB.get('files', it.id);
-        if (!blob) continue;
+        if (!blob) return;
         if (!it.file) {
           const mime = blob.type || it.mime || '';
           const ext = EXT[mime] || (it.type === 'video' ? 'mp4' : it.type === 'audio' ? 'm4a' : 'jpg');
           it.file = (it.type === 'video' ? 'VID_' : it.type === 'audio' ? 'AUD_' : 'IMG_') + it.uid + '.' + ext;
         }
         if (!it.uploaded) {
-          if (!(await this.upload(tok, me, it.file, blob))) continue; // πάνω από 50MB – μένει μόνο εδώ
+          if (!(await this.upload(tok, me, it.file, blob))) return; // πάνω από 50MB – μένει μόνο εδώ
           const cur = await DB.get('items', it.id);
           if (cur) { cur.file = it.file; cur.uploaded = 1; await DB.rawPut('items', cur); }
         }
-        Object.assign(row, { kind: it.type, file: it.file, mime: blob.type || mimeOfName(it.file), duration: Math.round(it.duration || 0) });
+        Object.assign(row, { kind: it.type, file: it.file, mime: blob.type || mimeOfName(it.file), duration: Math.round(it.duration || 0), url: null, title: null });
       }
-      await this.upsert('items', [row], tok);
-      await this.clean('items', it.id, it.updated);
-    }
+      rows.push(row); done.push(it);
+    });
+    if (!rows.length) return;
+    await this.upsert('items', rows, tok);
+    for (const it of done) await this.clean('items', it.id, it.updated);
   },
 };
+
+/** Τρέχει fn για κάθε στοιχείο, έως k ταυτόχρονα. */
+async function parallel(list, k, fn) {
+  let i = 0, err = null;
+  const worker = async () => { while (i < list.length) { const x = list[i++]; try { await fn(x); } catch (e) { err = err || e; } } };
+  await Promise.all(Array.from({ length: Math.min(k, list.length) }, worker));
+  if (err) throw err;
+}
 
 function syncDialog() {
   if (!Sync.configured()) return dialog({ title: 'Συγχρονισμός', msg: 'Ο χώρος στο cloud δεν έχει ρυθμιστεί ακόμα σε αυτή την έκδοση.', buttons: [{ label: 'OK' }] });
@@ -1612,4 +1635,5 @@ function showInstallHelp() {
   if (!localStorage.getItem('autoLogosDone') && navigator.onLine) fetchLogos(true);
   Sync.now();
   window.addEventListener('online', () => Sync.now());
+  setInterval(() => { if (!document.hidden) Sync.now(); }, 10000); // έλεγχος για αλλαγές κάθε 10"
 })();
