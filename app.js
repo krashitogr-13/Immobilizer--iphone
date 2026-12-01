@@ -102,13 +102,16 @@ const DB = {
   db: null,
   open() {
     return new Promise((res, rej) => {
-      const r = indexedDB.open('immobilizer', 1);
-      r.onupgradeneeded = () => {
+      const r = indexedDB.open('immobilizer', 2);
+      r.onupgradeneeded = e => {
         const d = r.result;
-        d.createObjectStore('brands', { keyPath: 'id', autoIncrement: true });
-        const it = d.createObjectStore('items', { keyPath: 'id', autoIncrement: true });
-        it.createIndex('brandId', 'brandId');
-        d.createObjectStore('files'); // πλήρες αρχείο ανά item id
+        if (e.oldVersion < 1) {
+          d.createObjectStore('brands', { keyPath: 'id', autoIncrement: true });
+          const it = d.createObjectStore('items', { keyPath: 'id', autoIncrement: true });
+          it.createIndex('brandId', 'brandId');
+          d.createObjectStore('files'); // πλήρες αρχείο ανά item id
+        }
+        if (e.oldVersion < 2) d.createObjectStore('tomb', { keyPath: 'uid' }); // σβησμένα, για τον συγχρονισμό
       };
       r.onsuccess = () => { this.db = r.result; res(); };
       r.onerror = () => rej(r.error);
@@ -129,6 +132,30 @@ const DB = {
   del: (s, k) => DB.req(s, 'readwrite', o => o.delete(k)),
   clear: s => DB.req(s, 'readwrite', o => o.clear()),
   byBrand: id => DB.req('items', 'readonly', o => o.index('brandId').getAll(id)),
+};
+
+/* Κάθε αλλαγή σημειώνεται για να πάει και στο άλλο κινητό */
+const newUid = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+DB.rawPut = DB.put;
+DB.rawDel = DB.del;
+DB.put = async (s, v, k) => {
+  if (s === 'brands' || s === 'items') {
+    if (!v.uid) v.uid = newUid();
+    v.updated = Date.now();
+    v.dirty = 1;
+  }
+  const res = await DB.rawPut(s, v, k);
+  if (s === 'brands' || s === 'items' || s === 'files') Sync.kick();
+  return res;
+};
+DB.del = async (s, k) => {
+  if (s === 'brands' || s === 'items') {
+    const old = await DB.get(s, k);
+    if (old && old.uid) await DB.rawPut('tomb', { uid: old.uid, tbl: s, file: s === 'items' ? (old.file || null) : null, updated: Date.now() });
+  }
+  const res = await DB.rawDel(s, k);
+  if (s === 'brands' || s === 'items') Sync.kick();
+  return res;
 };
 
 /* ======================= Εικόνες / βίντεο / ήχος ======================= */
@@ -258,6 +285,7 @@ async function setLogo(brandId, blob) {
   if (!b) return;
   const small = await resizeBlob(blob, 512, 'image/png');
   b.logo = small;
+  b.logoFile = null; // νέο λογότυπο → θα ανέβει στο cloud
   b.color = await dominantColor(small);
   await DB.put('brands', b);
 }
@@ -468,6 +496,7 @@ function newBrand() {
 function homeMenu() {
   const on = !!localStorage.getItem('lockPin');
   sheet(null, [
+    { label: Sync.loggedIn() ? '☁  Συγχρονισμός: ' + Sync.email() : '☁  Συγχρονισμός με το άλλο κινητό', fn: syncDialog },
     { label: on ? '🔒  Κλείδωμα: Ενεργό' : '🔓  Κλείδωμα: Ανενεργό', fn: lockSettings },
     { label: '💾  Αντίγραφο ασφαλείας (backup)', fn: exportBackup },
     { label: '♻  Επαναφορά από αντίγραφο', fn: importBackup },
@@ -1065,6 +1094,320 @@ async function fetchLogos(silent) {
   if (route.view === 'home' && !$('.viewer')) render();
 }
 
+
+/* ======================= Συγχρονισμός Android ↔ iPhone (Supabase) ======================= */
+const SB_URL = 'SUPABASE_URL';
+const SB_KEY = 'SUPABASE_KEY';
+const MAX_FILE = 50 * 1024 * 1024;
+const EXT = { 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/png': 'png', 'image/heic': 'heic', 'image/heif': 'heic', 'image/webp': 'webp', 'image/gif': 'gif',
+  'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm', 'video/3gpp': '3gp', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac',
+  'audio/mpeg': 'mp3', 'audio/ogg': 'ogg', 'audio/wav': 'wav', 'audio/webm': 'webm', 'audio/amr': 'amr' };
+function mimeOfName(n) {
+  n = (n || '').toLowerCase();
+  const e = n.slice(n.lastIndexOf('.') + 1);
+  for (const [m, x] of Object.entries(EXT)) if (x === e) return e === 'webm' && n.startsWith('aud') ? 'audio/webm' : m;
+  return 'image/jpeg';
+}
+
+const Sync = {
+  running: false, again: false, timer: null, lastError: null,
+  configured: () => SB_URL.startsWith('https://'),
+  get s() { try { return JSON.parse(localStorage.getItem('sync') || '{}'); } catch (e) { return {}; } },
+  save(patch) { localStorage.setItem('sync', JSON.stringify(Object.assign(this.s, patch))); },
+  loggedIn() { return !!this.s.refresh; },
+  email() { return this.s.email || ''; },
+
+  kick() {
+    if (!Sync.configured() || !Sync.loggedIn()) return;
+    clearTimeout(Sync.timer);
+    Sync.timer = setTimeout(() => Sync.now(), 2500);
+  },
+
+  async http(method, path, { body, type, tok, prefer, raw } = {}) {
+    const h = { apikey: SB_KEY };
+    if (tok) h.Authorization = 'Bearer ' + tok;
+    if (prefer) h.Prefer = prefer;
+    if (type) h['Content-Type'] = type;
+    const res = await fetch(SB_URL + path, { method, headers: h, body });
+    if (raw) return res;
+    const text = await res.text();
+    let json = null; try { json = text ? JSON.parse(text) : null; } catch (e) { }
+    return { code: res.status, json, text };
+  },
+
+  async login(email, pass, signup) {
+    const r = await this.http('POST', signup ? '/auth/v1/signup' : '/auth/v1/token?grant_type=password',
+      { body: JSON.stringify({ email: email.trim(), password: pass }), type: 'application/json' });
+    if (r.code >= 400 || !r.json || !r.json.access_token) {
+      let err = (r.json && (r.json.msg || r.json.error_description || r.json.message)) || '';
+      if (/invalid login/i.test(err)) err = 'Λάθος email ή κωδικός';
+      else if (/already registered/i.test(err)) err = 'Υπάρχει ήδη λογαριασμός με αυτό το email – πάτα «Σύνδεση»';
+      else if (signup && r.code < 400) err = 'Ο λογαριασμός θέλει επιβεβαίωση email (κλείσε το «Confirm email» στο Supabase)';
+      throw new Error(err || 'σφάλμα ' + r.code);
+    }
+    this.session(r.json);
+    this.save({ email: email.trim() });
+  },
+  session(j) {
+    this.save({ access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000, user: j.user.id });
+  },
+  logout() { localStorage.removeItem('sync'); },
+  async token() {
+    const s = this.s;
+    if (Date.now() > (s.exp || 0) - 120000) {
+      const r = await this.http('POST', '/auth/v1/token?grant_type=refresh_token', { body: JSON.stringify({ refresh_token: s.refresh }), type: 'application/json' });
+      if (r.code === 400 || r.code === 401) { this.save({ refresh: null }); throw new Error('η σύνδεση έληξε – συνδέσου ξανά'); }
+      if (r.code >= 400) throw new Error('σφάλμα ' + r.code);
+      this.session(r.json);
+    }
+    return this.s.access;
+  },
+
+  /** Συγχρονισμός τώρα. Επιστρέφει μήνυμα. */
+  async now(manual) {
+    if (!this.configured() || !this.loggedIn() || !navigator.onLine) return;
+    if (this.running) { this.again = true; return 'Ο συγχρονισμός τρέχει ήδη…'; }
+    this.running = true;
+    let changed = 0, msg;
+    try {
+      do { this.again = false; changed += await this.run(); } while (this.again);
+      this.lastError = null;
+      this.save({ lastOk: Date.now() });
+      msg = changed ? `Ήρθαν ${changed} αλλαγές ✔` : 'Όλα συγχρονισμένα ✔';
+    } catch (e) {
+      msg = 'Συγχρονισμός: ' + (e.message || e);
+      this.lastError = msg;
+      if (manual) toast(msg, 4000);
+    }
+    this.running = false;
+    if (changed && !$('.viewer') && !$('#overlay').innerHTML) render();
+    return msg;
+  },
+
+  async run() {
+    const tok = await this.token(), me = this.s.user;
+    let n = 0;
+    n += await this.pullBrands(tok, me);
+    n += await this.pullItems(tok, me);
+    await this.pushTombs(tok, me);
+    await this.pushBrands(tok, me);
+    await this.pushItems(tok, me);
+    return n;
+  },
+
+  async getAll(table, since, tok) {
+    const all = [];
+    for (; ;) {
+      const r = await this.http('GET', `/rest/v1/${table}?select=*&sv=gt.${since}&order=sv.asc&limit=500`, { tok });
+      if (r.code >= 400) throw new Error(`${table}: σφάλμα ${r.code} ${r.text}`);
+      all.push(...r.json);
+      if (r.json.length < 500) break;
+      since = r.json[r.json.length - 1].sv;
+    }
+    return all;
+  },
+  async upsert(table, rows, tok) {
+    const r = await this.http('POST', `/rest/v1/${table}?on_conflict=uid`, { body: JSON.stringify(rows), type: 'application/json', tok, prefer: 'resolution=merge-duplicates,return=minimal' });
+    if (r.code >= 400) throw new Error(`${table}: σφάλμα ${r.code} ${r.text}`);
+  },
+  objPath: (me, name) => `/storage/v1/object/files/${me}/${encodeURIComponent(name)}`,
+  async download(tok, me, name, mime) {
+    const res = await this.http('GET', `/storage/v1/object/authenticated/files/${me}/${encodeURIComponent(name)}`, { tok, raw: true });
+    if (!res.ok) return null;
+    const b = await res.blob();
+    return new Blob([b], { type: mime || mimeOfName(name) });
+  },
+  async upload(tok, me, name, blob) {
+    if (!blob || blob.size > MAX_FILE) return false;
+    const r = await this.http('POST', this.objPath(me, name), { body: blob, type: blob.type || mimeOfName(name), tok, prefer: null });
+    if (r.code === 400 && /exists|Duplicate/i.test(r.text)) return true;
+    if (r.code >= 400) {
+      const r2 = await this.http('PUT', this.objPath(me, name), { body: blob, type: blob.type || mimeOfName(name), tok });
+      if (r2.code >= 400) throw new Error('ανέβασμα αρχείου: σφάλμα ' + r2.code + ' ' + r2.text);
+    }
+    return true;
+  },
+
+  async pullBrands(tok, me) {
+    let since = this.s.svBrands || 0, n = 0;
+    const rows = await this.getAll('brands', since, tok);
+    for (const o of rows) {
+      since = Math.max(since, o.sv);
+      const all = await DB.all('brands');
+      let b = all.find(x => x.uid === o.uid);
+      if (o.deleted) {
+        if (b) { for (const it of await DB.byBrand(b.id)) { await DB.rawDel('items', it.id); await DB.rawDel('files', it.id); } await DB.rawDel('brands', b.id); n++; }
+        continue;
+      }
+      if (!b) { // ίδιο όνομα (π.χ. έτοιμες μάρκες) → ένωση
+        const nm = (o.name || '').trim().toLowerCase();
+        b = all.find(x => (x.name || '').trim().toLowerCase() === nm);
+        if (b) {
+          if (b.uid && b.uid !== o.uid) await DB.rawPut('tomb', { uid: b.uid, tbl: 'brands', file: null, updated: Date.now() });
+          b.uid = o.uid; b.updated = 0;
+          for (const it of await DB.byBrand(b.id)) { it.dirty = 1; await DB.rawPut('items', it); }
+        }
+      }
+      if (b && (b.updated || 0) > (o.updated || 0)) continue; // η δική μας αλλαγή είναι πιο νέα
+      b = b || { created: o.created || o.updated, logo: null, color: null };
+      b.uid = o.uid; b.name = o.name || ''; b.notes = o.notes || '';
+      if (!o.logo) { b.logo = null; b.color = null; b.logoFile = null; }
+      else if (o.logo !== b.logoFile) {
+        const blob = await this.download(tok, me, o.logo, 'image/png');
+        if (blob) { b.logo = blob; b.logoFile = o.logo; try { b.color = await dominantColor(blob); } catch (e) { } }
+      }
+      b.updated = o.updated || 0; b.dirty = 0;
+      await DB.rawPut('brands', b);
+      n++;
+    }
+    this.save({ svBrands: since });
+    return n;
+  },
+
+  async pullItems(tok, me) {
+    let since = this.s.svItems || 0, n = 0;
+    const rows = await this.getAll('items', since, tok);
+    const items = await DB.all('items');
+    const byUid = new Map(items.map(i => [i.uid, i]));
+    const brands = await DB.all('brands');
+    const brandByUid = new Map(brands.map(b => [b.uid, b]));
+    for (const o of rows) {
+      const local = byUid.get(o.uid);
+      if (o.deleted) {
+        if (local) { await DB.rawDel('items', local.id); await DB.rawDel('files', local.id); n++; }
+        since = Math.max(since, o.sv); continue;
+      }
+      if (local && (local.updated || 0) > (o.updated || 0)) { since = Math.max(since, o.sv); continue; }
+      const brand = brandByUid.get(o.brand_uid);
+      if (!brand) { since = Math.max(since, o.sv); continue; }
+      const it = local || { created: o.created || o.updated, thumb: null };
+      it.uid = o.uid; it.brandId = brand.id; it.note = o.note || ''; it.updated = o.updated || 0; it.dirty = 0;
+      it.date = o.date == null ? (o.created || Date.now()) : o.date;
+      let blob = null;
+      if (o.kind === 'link') {
+        it.type = 'link'; it.url = o.url || ''; it.title = o.title || '';
+      } else {
+        it.type = o.kind || 'photo';
+        it.duration = o.duration || 0;
+        if (!local || local.file !== o.file) {
+          blob = await this.download(tok, me, o.file, o.mime);
+          if (!blob) { since = Math.max(since, o.sv); continue; } // δεν ανέβηκε ακόμα
+          it.mime = blob.type; it.name = o.file;
+          try {
+            if (it.type === 'photo') it.thumb = await resizeBlob(blob, 400);
+            else if (it.type === 'video') { const v = await videoInfo(blob); it.thumb = v.thumb; if (!it.duration) it.duration = v.duration; }
+          } catch (e) { }
+        }
+        it.file = o.file; it.uploaded = 1;
+      }
+      const id = await DB.rawPut('items', it);
+      if (blob) await DB.rawPut('files', blob, id);
+      it.id = id; byUid.set(it.uid, it);
+      since = Math.max(since, o.sv);
+      n++;
+    }
+    this.save({ svItems: since });
+    return n;
+  },
+
+  async pushTombs(tok, me) {
+    for (const t of await DB.all('tomb')) {
+      await this.upsert(t.tbl, [{ uid: t.uid, deleted: true, updated: t.updated }], tok);
+      if (t.file) await this.http('DELETE', this.objPath(me, t.file), { tok }).catch(() => { });
+      await DB.rawDel('tomb', t.uid);
+    }
+  },
+
+  /** dirty=0 μόνο αν δεν άλλαξε στο μεταξύ */
+  async clean(store, id, updated) {
+    const cur = await DB.get(store, id);
+    if (cur && (cur.updated || 0) === updated) { cur.dirty = 0; await DB.rawPut(store, cur); }
+  },
+
+  async pushBrands(tok, me) {
+    for (const b of await DB.all('brands')) {
+      if (!b.uid) { b.uid = newUid(); b.updated = b.created || Date.now(); b.dirty = 1; await DB.rawPut('brands', b); }
+      if (!b.dirty) continue;
+      if (b.logo && !b.logoFile) {
+        const name = `logo_${b.uid}_${Date.now()}.png`;
+        if (await this.upload(tok, me, name, b.logo)) {
+          const cur = await DB.get('brands', b.id);
+          cur.logoFile = name; await DB.rawPut('brands', cur); b.logoFile = name;
+        }
+      }
+      await this.upsert('brands', [{ uid: b.uid, name: b.name, notes: b.notes || null, logo: b.logo ? (b.logoFile || null) : null,
+        created: b.created || b.updated, updated: b.updated, deleted: false }], tok);
+      await this.clean('brands', b.id, b.updated);
+    }
+  },
+
+  async pushItems(tok, me) {
+    const brands = new Map((await DB.all('brands')).map(b => [b.id, b]));
+    for (const it of await DB.all('items')) {
+      if (!it.uid) { it.uid = newUid(); it.updated = it.created || Date.now(); it.dirty = 1; await DB.rawPut('items', it); }
+      if (!it.dirty) continue;
+      const b = brands.get(it.brandId);
+      if (!b || !b.uid) continue;
+      const row = { uid: it.uid, brand_uid: b.uid, note: it.note || null, date: it.date || null, created: it.created || it.updated, updated: it.updated, deleted: false };
+      if (it.type === 'link') {
+        Object.assign(row, { kind: 'link', url: it.url, title: it.title || null });
+      } else {
+        const blob = await DB.get('files', it.id);
+        if (!blob) continue;
+        if (!it.file) {
+          const mime = blob.type || it.mime || '';
+          const ext = EXT[mime] || (it.type === 'video' ? 'mp4' : it.type === 'audio' ? 'm4a' : 'jpg');
+          it.file = (it.type === 'video' ? 'VID_' : it.type === 'audio' ? 'AUD_' : 'IMG_') + it.uid + '.' + ext;
+        }
+        if (!it.uploaded) {
+          if (!(await this.upload(tok, me, it.file, blob))) continue; // πάνω από 50MB – μένει μόνο εδώ
+          const cur = await DB.get('items', it.id);
+          if (cur) { cur.file = it.file; cur.uploaded = 1; await DB.rawPut('items', cur); }
+        }
+        Object.assign(row, { kind: it.type, file: it.file, mime: blob.type || mimeOfName(it.file), duration: Math.round(it.duration || 0) });
+      }
+      await this.upsert('items', [row], tok);
+      await this.clean('items', it.id, it.updated);
+    }
+  },
+};
+
+function syncDialog() {
+  if (!Sync.configured()) return dialog({ title: 'Συγχρονισμός', msg: 'Ο χώρος στο cloud δεν έχει ρυθμιστεί ακόμα σε αυτή την έκδοση.', buttons: [{ label: 'OK' }] });
+  if (Sync.loggedIn()) {
+    const t = Sync.s.lastOk;
+    const last = t ? new Date(t).toLocaleString('el-GR') : 'ποτέ';
+    return dialog({
+      title: '☁ Συγχρονισμός',
+      msg: `Λογαριασμός: ${Sync.email()}\nΤελευταίος συγχρονισμός: ${last}\n\nΌ,τι προσθέτεις ή σβήνεις εδώ εμφανίζεται αυτόματα και στο Android (και αντίστροφα), όταν υπάρχει ίντερνετ.` + (Sync.lastError ? '\n\n⚠ ' + Sync.lastError : ''),
+      buttons: [
+        { label: 'Αποσύνδεση', cls: 'left', fn: () => { Sync.logout(); toast('Αποσυνδέθηκες (τα αρχεία μένουν στο κινητό)', 3000); } },
+        { label: 'Κλείσιμο' },
+        { label: 'Συγχρονισμός τώρα', fn: async () => { toast('Συγχρονισμός…', 20000); const m = await Sync.now(true); if (m) toast(m, 3000); } },
+      ]
+    });
+  }
+  dialog({
+    title: '☁ Συγχρονισμός',
+    msg: 'Βάλε το ίδιο email και κωδικό και στα δύο κινητά (Android και iPhone). Την πρώτη φορά πάτα «Νέος λογαριασμός», στο άλλο κινητό «Σύνδεση».',
+    fields: [{ id: 'e', type: 'email', placeholder: 'email' }, { id: 'p', type: 'password', placeholder: 'κωδικός (τουλάχιστον 6)' }],
+    buttons: [cancelBtn,
+      { label: 'Νέος λογαριασμός', keep: true, fn: v => doLogin(v, true) },
+      { label: 'Σύνδεση', keep: true, fn: v => doLogin(v, false) }]
+  });
+}
+async function doLogin(v, signup) {
+  if (!v.e.includes('@') || v.p.length < 6) return toast('Γράψε σωστό email και κωδικό με 6+ χαρακτήρες', 3000);
+  toast('Σύνδεση…', 10000);
+  try {
+    await Sync.login(v.e, v.p, signup);
+    closeOverlay();
+    toast('Συνδέθηκες ✔ Συγχρονισμός… (την πρώτη φορά ανεβαίνουν όλα, θέλει λίγη ώρα)', 20000);
+    const m = await Sync.now(true);
+    if (m) toast(m, 3000);
+  } catch (e) { toast(e.message || String(e), 4000); }
+}
+
 /* ======================= Backup ======================= */
 async function exportBackup() {
   toast('Ετοιμάζω το αντίγραφο…', 10000);
@@ -1115,7 +1458,7 @@ function importBackup() {
       const dj = zip.file('data.json');
       if (!dj) throw new Error('Αυτό το αρχείο δεν είναι αντίγραφο ασφαλείας της εφαρμογής για iPhone.');
       const data = JSON.parse(await dj.async('string'));
-      await DB.clear('brands'); await DB.clear('items'); await DB.clear('files');
+      await DB.clear('brands'); await DB.clear('items'); await DB.clear('files'); await DB.clear('tomb');
       const blobOf = async (path, type) => { const z = zip.file(path); return z ? new Blob([await z.async('arraybuffer')], { type: type || '' }) : null; };
       for (const b of data.brands) {
         const { hasLogo, ...rest } = b;
@@ -1235,6 +1578,7 @@ async function setupFace() {
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); return; }
+  Sync.now();
   if (externalOpen) { externalOpen = false; return; }
   if (lockOn() && hiddenAt && Date.now() - hiddenAt > LOCK_TIMEOUT) { unlocked = false; showLock(); }
 });
@@ -1266,4 +1610,6 @@ function showInstallHelp() {
   await render();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
   if (!localStorage.getItem('autoLogosDone') && navigator.onLine) fetchLogos(true);
+  Sync.now();
+  window.addEventListener('online', () => Sync.now());
 })();
