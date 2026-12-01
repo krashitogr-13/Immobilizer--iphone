@@ -1096,8 +1096,8 @@ async function fetchLogos(silent) {
 
 
 /* ======================= Συγχρονισμός Android ↔ iPhone (Supabase) ======================= */
-const SB_URL = 'SUPABASE_URL';
-const SB_KEY = 'SUPABASE_KEY';
+const SB_URL = 'https://mwxuiiapbmoeektxnail.supabase.co';
+const SB_KEY = 'sb_publishable_4YjqG-5NgBXPfTwQAksOCg_uqyCfvoZ';
 const MAX_FILE = 50 * 1024 * 1024;
 const EXT = { 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/png': 'png', 'image/heic': 'heic', 'image/heif': 'heic', 'image/webp': 'webp', 'image/gif': 'gif',
   'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm', 'video/3gpp': '3gp', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac',
