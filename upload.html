@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="el"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ανέβασμα από υπολογιστή · Immobilizer</title>
+<style>
+:root{--bg:#0f1b2d;--card:#17263d;--ink:#eaf1fb;--soft:#9fb3cf;--line:#2a3d5c;--teal:#1fb6a6;--teal2:#16a090;--red:#ff6b6b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:24px 16px 60px}
+h1{font-size:26px;margin:0 0 4px}.sub{color:var(--soft);margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:16px}
+label{display:block;font-weight:700;font-size:14px;color:var(--soft);margin:0 0 6px}
+input,select{width:100%;font:inherit;font-size:16px;padding:12px;border-radius:12px;border:1px solid var(--line);background:#0e1a2b;color:var(--ink);margin-bottom:14px}
+input:focus,select:focus{outline:2px solid var(--teal);border-color:var(--teal)}
+button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:13px 18px;cursor:pointer;background:var(--teal);color:#042b27;font-size:16px}
+button:hover{background:var(--teal2)}button:disabled{opacity:.5;cursor:default}
+.ghost{background:transparent;color:var(--soft);border:1px solid var(--line)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.drop{border:2px dashed var(--line);border-radius:16px;padding:34px 16px;text-align:center;color:var(--soft);cursor:pointer;transition:.15s}
+.drop.hot{border-color:var(--teal);background:#12283f;color:var(--ink)}
+.drop b{color:var(--ink)}
+.muted{color:var(--soft);font-size:14px}
+.q{margin-top:14px;display:grid;gap:8px}
+.f{display:grid;grid-template-columns:40px 1fr auto;gap:10px;align-items:center;background:#0e1a2b;border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+.f .ic{font-size:20px;text-align:center}
+.f .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.f .st{font-size:13px;color:var(--soft);white-space:nowrap}
+.f .st.ok{color:var(--teal)}.f .st.err{color:var(--red)}
+.bar{height:5px;background:var(--line);border-radius:3px;overflow:hidden;grid-column:1/-1;margin-top:2px}
+.bar i{display:block;height:100%;width:0;background:var(--teal);transition:width .2s}
+.hide{display:none}
+.note{background:#12283f;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:14px;color:var(--soft);margin-bottom:16px}
+.err{color:var(--red);font-size:14px;margin-top:8px;min-height:18px}
+.tabs{display:flex;gap:8px;margin-bottom:14px}
+.tabs button{background:#0e1a2b;color:var(--soft);border:1px solid var(--line);flex:1}
+.tabs button[aria-pressed=true]{background:var(--teal);color:#042b27;border-color:var(--teal)}
+a{color:var(--teal)}
+</style></head><body>
+<div class="wrap">
+<h1>Ανέβασμα από υπολογιστή</h1>
+<p class="sub">Τα αρχεία πάνε στον ίδιο λογαριασμό και εμφανίζονται μόνα τους σε Android και iPhone.</p>
+
+<div class="card" id="loginCard">
+  <label>Email (το ίδιο με τις εφαρμογές)</label>
+  <input id="email" type="email" autocomplete="username" placeholder="email">
+  <label>Κωδικός</label>
+  <input id="pass" type="password" autocomplete="current-password" placeholder="κωδικός">
+  <div class="row"><button id="loginBtn">Σύνδεση</button><span class="muted" id="loginMsg"></span></div>
+  <div class="err" id="loginErr"></div>
+</div>
+
+<div class="hide" id="appCard">
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <div><b id="who"></b></div>
+      <button class="ghost" id="logoutBtn">Αποσύνδεση</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <label>Μάρκα</label>
+    <select id="brand"></select>
+    <div id="newBrandWrap" class="hide">
+      <label>Όνομα νέας μάρκας</label>
+      <input id="newBrand" placeholder="π.χ. Toyota">
+    </div>
+
+    <div class="tabs">
+      <button type="button" data-t="files" aria-pressed="true">Αρχεία</button>
+      <button type="button" data-t="link" aria-pressed="false">Σύνδεσμος (YouTube κ.λπ.)</button>
+    </div>
+
+    <div id="filesTab">
+      <div class="drop" id="drop" tabindex="0">
+        <b>Σύρε εδώ τα αρχεία</b><br>
+        <span class="muted">ή κάνε κλικ για επιλογή · φωτογραφίες, βίντεο, ηχητικά</span>
+      </div>
+      <input id="file" type="file" multiple accept="image/*,video/*,audio/*" class="hide">
+      <label style="margin-top:14px">Σημείωση (προαιρετικό, μπαίνει σε όλα)</label>
+      <input id="note" placeholder="π.χ. πίσω όψη πλακέτας">
+      <div class="q" id="queue"></div>
+    </div>
+
+    <div id="linkTab" class="hide">
+      <label>Διεύθυνση (URL)</label>
+      <input id="url" placeholder="https://...">
+      <label>Τίτλος</label>
+      <input id="title" placeholder="π.χ. Οδηγός προγραμματισμού">
+    </div>
+
+    <div class="row" style="margin-top:16px">
+      <button id="go">Ανέβασμα</button>
+      <span class="muted" id="goMsg"></span>
+    </div>
+    <div class="err" id="goErr"></div>
+  </div>
+
+  <div class="note">
+    Όριο 50&nbsp;MB ανά αρχείο (δωρεάν Supabase). Τα κινητά τα κατεβάζουν μόλις ανοίξεις την εφαρμογή — συνήθως μέσα σε λίγα δευτερόλεπτα.
+  </div>
+</div>
+</div>
+
+<script>
+const SB_URL='https://mwxuiiapbmoeektxnail.supabase.co';
+const SB_KEY='sb_publishable_4YjqG-5NgBXPfTwQAksOCg_uqyCfvoZ';
+const MAX=50*1024*1024;
+const EXT={'image/jpeg':'jpg','image/jpg':'jpg','image/png':'png','image/heic':'heic','image/heif':'heic','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/quicktime':'mov','video/webm':'webm','video/3gpp':'3gp','audio/mp4':'m4a','audio/x-m4a':'m4a','audio/aac':'aac','audio/mpeg':'mp3','audio/ogg':'ogg','audio/wav':'wav','audio/webm':'webm','audio/amr':'amr'};
+const $=id=>document.getElementById(id);
+const KEY='imm-upload';
+const uid=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');
+let sess=null, brands=[], queue=[], tab='files';
+
+function getS(){try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){return null}}
+function setS(o){sess=o;localStorage.setItem(KEY,JSON.stringify(o))}
+function clearS(){sess=null;localStorage.removeItem(KEY)}
+
+async function http(method,path,{body,type,tok,prefer,raw}={}){
+  const h={apikey:SB_KEY};
+  if(tok)h.Authorization='Bearer '+tok;
+  if(prefer)h.Prefer=prefer;
+  if(type)h['Content-Type']=type;
+  const res=await fetch(SB_URL+path,{method,headers:h,body});
+  if(raw)return res;
+  const t=await res.text();let j=null;try{j=t?JSON.parse(t):null}catch(e){}
+  return{code:res.status,json:j,text:t};
+}
+function store(j){setS({access:j.access_token,refresh:j.refresh_token,exp:Date.now()+(j.expires_in||3600)*1000,user:j.user.id,email:j.user.email})}
+async function token(){
+  if(Date.now()>(sess.exp||0)-120000){
+    const r=await http('POST','/auth/v1/token?grant_type=refresh_token',{body:JSON.stringify({refresh_token:sess.refresh}),type:'application/json'});
+    if(r.code>=400){clearS();throw new Error('Η σύνδεση έληξε — συνδέσου ξανά');}
+    store(r.json);
+  }
+  return sess.access;
+}
+async function login(email,pass){
+  const r=await http('POST','/auth/v1/token?grant_type=password',{body:JSON.stringify({email:email.trim(),password:pass}),type:'application/json'});
+  if(r.code>=400||!r.json||!r.json.access_token){
+    let e=(r.json&&(r.json.msg||r.json.error_description||r.json.message))||'';
+    if(/invalid login/i.test(e))e='Λάθος email ή κωδικός';
+    throw new Error(e||'Σφάλμα '+r.code);
+  }
+  store(r.json);
+}
+async function loadBrands(){
+  const tok=await token();
+  const r=await http('GET','/rest/v1/brands?select=uid,name,deleted&deleted=eq.false&order=name.asc',{tok});
+  if(r.code>=400)throw new Error('Δεν φόρτωσαν οι μάρκες ('+r.code+')');
+  brands=r.json||[];
+  const sel=$('brand');
+  sel.innerHTML=brands.map(b=>`<option value="${b.uid}">${esc(b.name||'(χωρίς όνομα)')}</option>`).join('')+'<option value="__new__">➕ Νέα μάρκα…</option>';
+  onBrandChange();
+}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function onBrandChange(){$('newBrandWrap').classList.toggle('hide',$('brand').value!=='__new__')}
+
+async function ensureBrand(){
+  if($('brand').value!=='__new__')return $('brand').value;
+  const name=$('newBrand').value.trim();
+  if(!name)throw new Error('Γράψε όνομα για τη νέα μάρκα');
+  const tok=await token(),now=Date.now(),u=uid();
+  const r=await http('POST','/rest/v1/brands?on_conflict=uid',{body:JSON.stringify([{uid:u,name,notes:null,logo:null,created:now,updated:now,deleted:false}]),type:'application/json',tok,prefer:'resolution=merge-duplicates,return=minimal'});
+  if(r.code>=400)throw new Error('Δεν δημιουργήθηκε η μάρκα ('+r.code+')');
+  return u;
+}
+function kindOf(t){t=t||'';return t.startsWith('video/')?'video':t.startsWith('audio/')?'audio':'photo'}
+function extOf(f){return EXT[f.type]||(f.name.includes('.')?f.name.split('.').pop().toLowerCase():'jpg')}
+function mediaDuration(f){return new Promise(res=>{
+  const k=kindOf(f.type);if(k==='photo')return res(0);
+  const el=document.createElement(k==='video'?'video':'audio');el.preload='metadata';
+  const url=URL.createObjectURL(f);let done=false;
+  const fin=d=>{if(done)return;done=true;URL.revokeObjectURL(url);res(d)};
+  el.onloadedmetadata=()=>fin(isFinite(el.duration)?Math.round(el.duration*1000):0);
+  el.onerror=()=>fin(0);el.src=url;setTimeout(()=>fin(0),8000);
+})}
+
+async function uploadOne(brandUid,f,note,ui){
+  const tok=await token(),me=sess.user,now=Date.now(),u=uid();
+  const kind=kindOf(f.type),ext=extOf(f);
+  const name=(kind==='video'?'VID_':kind==='audio'?'AUD_':'IMG_')+u+'.'+ext;
+  const mime=f.type||'application/octet-stream';
+  ui.bar.style.width='20%';
+  const up=await http('POST','/storage/v1/object/files/'+me+'/'+encodeURIComponent(name),{body:f,type:mime,tok,prefer:null});
+  if(up.code>=400){const r2=await http('PUT','/storage/v1/object/files/'+me+'/'+encodeURIComponent(name),{body:f,type:mime,tok});if(r2.code>=400)throw new Error('ανέβασμα '+r2.code);}
+  ui.bar.style.width='70%';
+  const dur=await mediaDuration(f);
+  const row={uid:u,brand_uid:brandUid,kind,file:name,mime,note:note||null,date:now,duration:dur,url:null,title:null,created:now,updated:now,deleted:false};
+  const r=await http('POST','/rest/v1/items?on_conflict=uid',{body:JSON.stringify([row]),type:'application/json',tok,prefer:'resolution=merge-duplicates,return=minimal'});
+  if(r.code>=400)throw new Error('εγγραφή '+r.code);
+  ui.bar.style.width='100%';
+}
+async function uploadLink(brandUid){
+  const url=$('url').value.trim();if(!/^https?:\/\//.test(url))throw new Error('Βάλε σωστή διεύθυνση (https://…)');
+  const tok=await token(),now=Date.now(),u=uid();
+  const row={uid:u,brand_uid:brandUid,kind:'link',file:null,mime:null,note:null,date:now,duration:0,url,title:$('title').value.trim()||null,created:now,updated:now,deleted:false};
+  const r=await http('POST','/rest/v1/items?on_conflict=uid',{body:JSON.stringify([row]),type:'application/json',tok,prefer:'resolution=merge-duplicates,return=minimal'});
+  if(r.code>=400)throw new Error('εγγραφή συνδέσμου '+r.code);
+}
+
+function addFiles(list){
+  for(const f of list){
+    const row=document.createElement('div');row.className='f';
+    const k=kindOf(f.type),ic=k==='video'?'🎬':k==='audio'?'🎙️':'🖼️';
+    const big=f.size>MAX;
+    row.innerHTML=`<div class="ic">${ic}</div><div class="nm" title="${esc(f.name)}">${esc(f.name)}</div><div class="st${big?' err':''}">${big?'πολύ μεγάλο':(f.size/1048576).toFixed(1)+' MB'}</div><div class="bar"><i></i></div>`;
+    $('queue').appendChild(row);
+    queue.push({f,el:row,big,bar:row.querySelector('.bar i'),st:row.querySelector('.st')});
+  }
+}
+
+// ---- events ----
+$('loginBtn').onclick=async()=>{
+  $('loginErr').textContent='';$('loginMsg').textContent='Σύνδεση…';$('loginBtn').disabled=true;
+  try{await login($('email').value,$('pass').value);await afterLogin()}
+  catch(e){$('loginErr').textContent=e.message||String(e)}
+  $('loginMsg').textContent='';$('loginBtn').disabled=false;
+};
+$('pass').addEventListener('keydown',e=>{if(e.key==='Enter')$('loginBtn').click()});
+$('logoutBtn').onclick=()=>{clearS();location.reload()};
+$('brand').onchange=onBrandChange;
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-pressed',x===b));$('filesTab').classList.toggle('hide',tab!=='files');$('linkTab').classList.toggle('hide',tab!=='link')});
+const drop=$('drop');
+drop.onclick=()=>$('file').click();
+drop.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('file').click()}};
+$('file').onchange=e=>{addFiles(e.target.files);e.target.value=''};
+;['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('hot')}));
+;['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();if(ev==='drop')addFiles(e.dataTransfer.files);drop.classList.remove('hot')}));
+
+$('go').onclick=async()=>{
+  $('goErr').textContent='';$('go').disabled=true;
+  try{
+    const brandUid=await ensureBrand();
+    if(tab==='link'){
+      $('goMsg').textContent='Ανέβασμα…';
+      await uploadLink(brandUid);
+      $('url').value='';$('title').value='';
+      $('goMsg').textContent='Ο σύνδεσμος ανέβηκε ✔';
+    }else{
+      const pend=queue.filter(q=>!q.big&&!q.done);
+      if(!pend.length)throw new Error('Δεν υπάρχουν αρχεία για ανέβασμα');
+      let ok=0,fail=0;
+      for(const q of pend){
+        q.st.textContent='…';q.st.className='st';
+        try{await uploadOne(brandUid,q.f,$('note').value.trim(),q);q.done=true;q.st.textContent='ανέβηκε ✔';q.st.className='st ok';ok++}
+        catch(e){q.st.textContent='σφάλμα';q.st.className='st err';fail++}
+      }
+      $('goMsg').textContent=`Ανέβηκαν ${ok}${fail?' · '+fail+' απέτυχαν':''} ✔`;
+    }
+    await loadBrands();
+  }catch(e){$('goErr').textContent=e.message||String(e)}
+  $('go').disabled=false;
+};
+
+async function afterLogin(){
+  $('loginCard').classList.add('hide');$('appCard').classList.remove('hide');
+  $('who').textContent='Συνδεδεμένος: '+(sess.email||'');
+  await loadBrands();
+}
+(async()=>{sess=getS();if(sess&&sess.refresh){try{await token();await afterLogin()}catch(e){clearS()}}})();
+</script>
+</body></html>
