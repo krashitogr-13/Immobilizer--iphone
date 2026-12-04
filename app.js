@@ -37,6 +37,7 @@ const ICONS = {
   hash: 'M4 9h16M4 15h16M10 3 8 21M16 3l-2 18',
   note: 'M14 3v4a1 1 0 0 0 1 1h4M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2ZM9 13h6M9 17h4',
   del: 'M21 5H9l-7 7 7 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1zM17 9l-6 6M11 9l6 6',
+  pin: 'M12 17v5M9 3h6l-1 6 3 3v2H7v-2l3-3z',
   photo: 'M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zM9 7a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM21 15l-5-5L5 21',
   // γεμάτα
   play: 'M8 5v14l11-7z',
@@ -114,6 +115,14 @@ function countText(p, v, a) {
   if (v) t += ` · ${v} βίντεο`;
   if (a) t += ` · ${a === 1 ? '1 ηχητικό' : a + ' ηχητικά'}`;
   return t;
+}
+
+const notesText = n => n === 1 ? '1 σημείωση' : `${n} σημειώσεις`;
+/** «4 αρχεία · 2 σημειώσεις» (short: «2 σημ.» για τα μικρά κελιά) */
+function itemsText(files, notes, short) {
+  if (!notes) return filesText(files);
+  const nt = short && files ? `${notes} σημ.` : notesText(notes);
+  return files ? `${filesText(files)} · ${nt}` : nt;
 }
 
 /* object URLs ανά οθόνη, για να μη γεμίζει η μνήμη */
@@ -400,7 +409,7 @@ function sheet(head, options) {
   dragToClose($('.sheet', bd), closeOverlay);
 }
 
-const isDanger = l => /Διαγραφή|Αποσύνδεση|Απενεργοποίηση/.test(l);
+const isDanger = l => /Διαγραφή|Αποσύνδεση|Απενεργοποίηση|Απόρριψη/.test(l);
 /** Γενικό παράθυρο. fields: [{id,type,value,placeholder}] buttons: [{label, fn(values), cls, keep}]
  *  Με πεδία ή δικό του html → φύλλο από κάτω· αλλιώς → ειδοποίηση στη μέση (iOS alert). */
 function dialog({ title, msg, html, fields = [], buttons = [] }) {
@@ -503,7 +512,9 @@ async function render() {
 /* μικρός τίτλος πάνω όταν κυλάει η σελίδα (όπως στο iOS) */
 function onScroll() {
   const nav = $('#nav');
-  if (nav) nav.classList.toggle('scrolled', window.scrollY > (+nav.dataset.at || 40));
+  if (!nav) return;
+  nav.classList.toggle('scrolled', window.scrollY > (+nav.dataset.at || 40));
+  nav.classList.toggle('tinted', window.scrollY > 2); // θολό φόντο μόλις κάτι περνάει από κάτω
 }
 window.addEventListener('scroll', onScroll, { passive: true });
 
@@ -622,13 +633,14 @@ async function renderHome() {
   const brands = await DB.all('brands');
   const items = await DB.all('items');
   const stats = {};
-  let P = 0, V = 0, A = 0, L = 0;
+  let P = 0, V = 0, A = 0, L = 0, N = 0;
   for (const it of items) {
-    const s = stats[it.brandId] || (stats[it.brandId] = { n: 0, text: '' });
-    s.n++;
-    if (it.type === 'photo') P++; else if (it.type === 'audio') A++; else if (it.type === 'link') L++; else V++;
+    const s = stats[it.brandId] || (stats[it.brandId] = { n: 0, notes: 0, text: '' });
+    if (it.type === 'note') { s.notes++; N++; } else s.n++;
+    if (it.type === 'photo') P++; else if (it.type === 'audio') A++; else if (it.type === 'link') L++; else if (it.type === 'video') V++;
     s.text += ' ' + (it.note || '') + ' ' + (it.title || '');
   }
+  for (const b of brands) if (b.notes && b.notes.trim()) { const s = stats[b.id] || (stats[b.id] = { n: 0, notes: 0, text: '' }); s.notes++; N++; }
   const col = new Intl.Collator('el');
   brands.sort((a, b) => col.compare(a.name || '', b.name || ''));
 
@@ -636,12 +648,13 @@ async function renderHome() {
   if (V) st += ` · ${V} βίντεο`;
   if (L) st += ` · ${L} ${L === 1 ? 'σύνδεσμος' : 'σύνδεσμοι'}`;
   if (A) st += ` · ${A === 1 ? '1 ηχητικό' : A + ' ηχητικά'}`;
+  if (N) st += ` · ${notesText(N)}`;
 
   // υπενθύμιση backup
   const now = Date.now(), last = +localStorage.getItem('lastBackup') || 0;
   const since = last || +localStorage.getItem('firstRun') || now;
   const days = Math.floor((now - since) / DAY);
-  const showBanner = (P + V + A) > 0 && days >= 7 && now > (+localStorage.getItem('backupSnooze') || 0);
+  const showBanner = (P + V + A + N) > 0 && days >= 7 && now > (+localStorage.getItem('backupSnooze') || 0);
   const email = Sync.loggedIn() ? Sync.email() : '';
 
   $('#app').innerHTML = `
@@ -676,7 +689,7 @@ async function renderHome() {
       return;
     }
     grid.innerHTML = shown.map(b => `<button class="brand-cell" data-id="${b.id}">
-        ${logoHtml(b)}<span class="name">${esc(b.name)}</span><span class="count">${filesText((stats[b.id] || { n: 0 }).n)}</span></button>`).join('');
+        ${logoHtml(b)}<span class="name">${esc(b.name)}</span><span class="count">${esc(itemsText((stats[b.id] || { n: 0 }).n, (stats[b.id] || { notes: 0 }).notes, true))}</span></button>`).join('');
   };
   draw();
   drawClip();
@@ -722,19 +735,29 @@ function homeMenu() {
 }
 
 /* ======================= Σελίδα μάρκας ======================= */
-const FILTERS = [['all', 'Όλα'], ['photo', 'Φωτό'], ['video', 'Βίντεο'], ['link', 'Links'], ['audio', 'Ήχος']];
+const FILTERS = [['all', 'Όλα'], ['photo', 'Φωτό'], ['video', 'Βίντεο'], ['link', 'Links'], ['audio', 'Ήχος'], ['note', 'Σημειώσεις']];
 let brandFilter = { id: null, f: 'all' };
+let segFix = null; // ξαναβάζει τον δείκτη του φίλτρου στη θέση του (π.χ. μετά από περιστροφή)
+window.addEventListener('resize', () => segFix && segFix());
+
+/** Η παλιά (μία) σημείωση της μάρκας, ως καρφιτσωμένη κάρτα σημείωσης. */
+const PIN_ID = -1;
+function pinnedNote(b) {
+  return b.notes && b.notes.trim() ? { id: PIN_ID, pinned: true, type: 'note', note: b.notes, date: b.updated || b.created || Date.now() } : null;
+}
 
 async function renderBrand(id) {
   const b = await DB.get('brands', id);
   if (!b) return go({ view: 'home' }, false);
-  const list = (await DB.byBrand(id)).sort((x, y) => y.id - x.id);
-  const has = { all: 1 };
-  for (const it of list) has[it.type] = 1;
+  const items = (await DB.byBrand(id)).sort((x, y) => y.id - x.id);
+  const pin = pinnedNote(b);
+  const list = pin ? [pin, ...items] : items; // η σημείωση της μάρκας πάντα πρώτη
+  const has = { all: 1, note: 1 };
+  for (const it of items) has[it.type] = 1;
   if (brandFilter.id !== id) brandFilter = { id, f: 'all' };
   const filters = FILTERS.filter(([k]) => k !== 'audio' || has.audio);
   if (!filters.some(([k]) => k === brandFilter.f)) brandFilter.f = 'all';
-  const hasNotes = b.notes && b.notes.trim();
+  const nNotes = list.filter(i => i.type === 'note').length;
 
   $('#app').innerHTML = `
     <div class="nav solid-actions" id="nav" data-at="70">
@@ -746,23 +769,22 @@ async function renderBrand(id) {
     <div class="screen brand">
     <div class="bhead">
       <button class="logo-btn" id="logoBtn" aria-label="Αλλαγή λογότυπου">${logoHtml(b, 'logo lg')}<span class="badge">${svg('camera')}</span></button>
-      <div class="texts"><h1>${esc(b.name)}</h1><div class="sub">${filesText(list.length)}</div></div>
+      <div class="texts"><h1>${esc(b.name)}</h1><div class="sub">${esc(itemsText(list.length - nNotes, nNotes))}</div></div>
     </div>
-    <div class="actions4">
+    <div class="actions5">
       <button class="act" id="aPhoto">${svg('camera')}<span>Φωτό</span></button>
       <button class="act" id="aVideo">${svg('videocam')}<span>Βίντεο</span></button>
-      <button class="act" id="aNote">${svg('edit')}<span>Σημείωση</span></button>
+      <button class="act" id="aVoice">${svg('mic')}<span>Ήχος</span></button>
+      <button class="act note" id="aNote">${svg('note')}<span>Σημείωση</span></button>
       <button class="act" id="aLink">${svg('link')}<span>Σύνδεσμος</span></button>
     </div>
-    <button class="note-card ${hasNotes ? '' : 'empty'}" id="notesCard">${svg('note')}<span class="txt">${hasNotes ? esc(b.notes) : 'Σημειώσεις μάρκας: τσιπ, λάμες, εργαλεία, μέθοδος…'}</span></button>
-    <div class="segmented" id="seg" style="--n:${filters.length}"><span class="thumb"></span>${filters.map(([k, l]) => `<button data-f="${k}">${l}</button>`).join('')}</div>
+    <div class="segmented" id="seg"><span class="thumb"></span>${filters.map(([k, l]) => `<button data-f="${k}">${l}</button>`).join('')}</div>
     <div class="media-grid" id="items"></div>
-    ${list.length ? '<div class="footnote">Κράτα πατημένο ένα αρχείο για σημείωση, ημερομηνία ή διαγραφή.</div>' : ''}
+    ${list.length ? '<div class="footnote">Κράτα πατημένη μια κάρτα για περισσότερες επιλογές (σημείωση, ημερομηνία, διαγραφή).</div>' : ''}
   </div>`;
 
   $('#back').onclick = () => history.length > 1 && history.state && history.state.view === 'brand' ? history.back() : go({ view: 'home' });
   $('#logoBtn').onclick = () => logoMenu(id);
-  $('#notesCard').onclick = () => editBrandNotes(b);
   $('#shareAll').onclick = () => shareBrand(b, list);
   $('#bMore').onclick = () => sheet(b.name, [
     { icon: 'tag', label: 'Αλλαγή λογότυπου', fn: () => logoMenu(id) },
@@ -779,28 +801,35 @@ async function renderBrand(id) {
     { icon: 'gallery', label: 'Από τη συλλογή', fn: () => addMedia(id, 'video/*', { multiple: true }) },
     { icon: 'link', label: 'Σύνδεσμος YouTube', fn: () => addLinkDialog(id) },
   ]);
-  $('#aNote').onclick = () => sheet('Σημείωση', [
-    { icon: 'edit', label: 'Γραπτή σημείωση μάρκας', fn: () => editBrandNotes(b) },
-    { icon: 'mic', label: 'Φωνητική σημείωση (εγγραφή)', fn: () => recordVoice(id) },
-  ]);
+  $('#aVoice').onclick = () => recordVoice(id);
+  $('#aNote').onclick = () => noteEditor({ brand: b });
   $('#aLink').onclick = () => addLinkDialog(id);
 
-  const grid = $('#items'), seg = $('#seg');
+  const grid = $('#items'), seg = $('#seg'), thumb = $('.thumb', seg);
+  const placeThumb = scroll => {
+    const on = $('button.on', seg);
+    if (!on) return;
+    thumb.style.width = on.offsetWidth + 'px';
+    thumb.style.transform = `translateX(${on.offsetLeft - 2}px)`;
+    if (scroll && seg.scrollWidth > seg.clientWidth) seg.scrollTo({ left: on.offsetLeft - (seg.clientWidth - on.offsetWidth) / 2, behavior: scroll === 'smooth' ? 'smooth' : 'auto' });
+  };
+  segFix = () => { if ($('#seg') === seg) placeThumb(false); };
   const draw = () => {
     const f = brandFilter.f;
     const shown = f === 'all' ? list : list.filter(i => i.type === f);
-    const idx = filters.findIndex(([k]) => k === f);
-    seg.style.setProperty('--i', idx);
     seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.f === f));
     grid.innerHTML = shown.length ? shown.map(cardHtml).join('')
-      : `<div class="empty">${list.length ? 'Τίποτα σε αυτή την κατηγορία.' : 'Τίποτα ακόμα.<br><span class="muted">Πρόσθεσε φωτογραφίες, βίντεο ή συνδέσμους από τα κουμπιά πάνω.</span>'}</div>`;
+      : `<div class="empty">${f === 'note' ? 'Καμία σημείωση ακόμα.<br><span class="muted">Πάτα «Σημείωση» για να γράψεις μία.</span>'
+        : list.length ? 'Τίποτα σε αυτή την κατηγορία.' : 'Τίποτα ακόμα.<br><span class="muted">Πρόσθεσε φωτογραφίες, βίντεο, σημειώσεις ή συνδέσμους από τα κουμπιά πάνω.</span>'}</div>`;
     grid.dataset.list = '';
     grid._shown = shown;
   };
   draw();
-  seg.onclick = e => { const x = e.target.closest('button'); if (!x || x.dataset.f === brandFilter.f) return; brandFilter.f = x.dataset.f; draw(); };
+  placeThumb('auto');
+  requestAnimationFrame(() => { seg.classList.add('ready'); placeThumb(false); });
+  seg.onclick = e => { const x = e.target.closest('button'); if (!x || x.dataset.f === brandFilter.f) return; brandFilter.f = x.dataset.f; draw(); placeThumb('smooth'); };
   const byId = Object.fromEntries(list.map(i => [i.id, i]));
-  onTiles(grid, it => openItem(byId[it], grid._shown || list), it => tileMenu(byId[it], b));
+  onTiles(grid, it => openItem(byId[it], grid._shown || list, b), it => tileMenu(byId[it], b));
 }
 
 /** Ψεύτικη κυματομορφή, ίδια κάθε φορά για το ίδιο αρχείο. */
@@ -814,31 +843,42 @@ function waveSvg(seed) {
   return `<svg class="wave" viewBox="0 0 120 40" aria-hidden="true">${bars}</svg>`;
 }
 
-function cardHtml(it) {
-  const note = (it.note || '').trim().split('\n')[0];
+/** Κάρτα σημείωσης (κίτρινη, με το κείμενο). */
+function noteCardHtml(it) {
   const day = shortDay(it.date || it.created || Date.now());
-  let thumb, title, meta, kind = it.type;
+  return `<div class="tile note ${it.pinned ? 'pinned' : ''}" data-id="${it.id}" role="button" tabindex="0">
+    <div class="nbody"><div class="ntop">${svg('note')}<span class="nbadge">ΣΗΜΕΙΩΣΗ</span>${it.pinned ? `<span class="npin">${svg('pin')}Μάρκα</span>` : ''}</div>
+      <div class="ntext">${esc((it.note || '').trim())}</div></div>
+    <div class="cap"><span class="m">Σημείωση · ${esc(day)}</span></div></div>`;
+}
+
+function cardHtml(it) {
+  if (it.type === 'note') return noteCardHtml(it);
+  const caption = (it.note || '').trim();
+  const note = caption.split('\n')[0];
+  const day = shortDay(it.date || it.created || Date.now());
+  const kind = it.type === 'link' || it.type === 'audio' || it.type === 'video' ? it.type : 'photo';
+  if (kind === 'photo' || kind === 'video') {
+    // όπως στις Φωτογραφίες του iPhone: μόνο η εικόνα· η λεζάντα (αν υπάρχει) πάνω της, κάτω
+    const img = it.thumb ? `<img class="th" src="${blobUrl(it.thumb)}" alt="">` : svg(kind === 'video' ? 'videocam' : 'photo');
+    const pill = kind === 'video' ? `<span class="vpill">${svg('play')}${it.duration ? `<span>${fmtDur(it.duration)}</span>` : ''}</span>` : '';
+    const cap = caption ? `<span class="ocap"><span>${esc(caption)}</span></span>` : '';
+    return `<div class="tile media ${kind} ${caption ? 'captioned' : ''}" data-id="${it.id}" role="button" tabindex="0" aria-label="${kind === 'video' ? 'Βίντεο' : 'Φωτογραφία'}">
+    <div class="thumbbox">${img}${cap}${pill}</div></div>`;
+  }
+  let thumb, title, meta;
   if (kind === 'link') {
     const yt = ytId(it.url);
     thumb = `${yt ? `<img class="th" src="https://i.ytimg.com/vi/${esc(yt)}/mqdefault.jpg" alt="" loading="lazy" onerror="this.remove()">` : ''}<span class="yt-chip">${svg('play')}</span>`;
     title = it.title || note || String(it.url || '').replace(/^https?:\/\/(www\.)?/, '');
     meta = yt ? 'YouTube' : (hostOf(it.url) || 'Σύνδεσμος');
-  } else if (kind === 'audio') {
+  } else {
     thumb = waveSvg(it.id) + (it.duration ? `<span class="dur">${fmtDur(it.duration)}</span>` : '');
     title = note || 'Φωνητική σημείωση';
     meta = `Ήχος${it.duration ? ' · ' + fmtDur(it.duration) : ''} · ${day}`;
-  } else if (kind === 'video') {
-    thumb = `${it.thumb ? `<img class="th" src="${blobUrl(it.thumb)}" alt="">` : ''}<span class="play">${svg('play')}</span>${it.duration ? `<span class="dur">${fmtDur(it.duration)}</span>` : ''}`;
-    title = note || 'Βίντεο';
-    meta = `Βίντεο${it.duration ? ' · ' + fmtDur(it.duration) : ''} · ${day}`;
-  } else {
-    kind = 'photo';
-    thumb = it.thumb ? `<img class="th" src="${blobUrl(it.thumb)}" alt="">` : svg('photo');
-    title = note || 'Φωτογραφία';
-    meta = `Φωτό · ${day}`;
   }
   return `<div class="tile ${kind}" data-id="${it.id}" role="button" tabindex="0">
-    <div class="thumbbox">${thumb}${note && kind !== 'link' ? `<span class="has-note">${svg('note')}</span>` : ''}</div>
+    <div class="thumbbox">${thumb}</div>
     <div class="cap"><span class="t ${note || kind === 'link' ? '' : 'dim'}">${esc(title)}</span><span class="m">${esc(meta)}</span></div></div>`;
 }
 
@@ -853,7 +893,8 @@ function onTiles(grid, tap, longTap) {
   grid.addEventListener('touchmove', e => {
     if (Math.hypot(e.touches[0].clientX - sx, e.touches[0].clientY - sy) > 10) clearTimeout(timer);
   }, { passive: true });
-  grid.addEventListener('touchend', () => clearTimeout(timer));
+  // μετά από παρατεταμένο πάτημα να μη φτάσει «κλικ» στο μενού που μόλις άνοιξε (θα το έκλεινε)
+  grid.addEventListener('touchend', e => { clearTimeout(timer); if (fired && e.cancelable) e.preventDefault(); });
   grid.addEventListener('touchcancel', () => clearTimeout(timer));
   grid.addEventListener('contextmenu', e => { const t = e.target.closest('.tile'); if (t) { e.preventDefault(); fired = true; longTap(+t.dataset.id); } });
   grid.addEventListener('click', e => {
@@ -864,6 +905,16 @@ function onTiles(grid, tap, longTap) {
 }
 
 function tileMenu(it, brand) {
+  if (!it) return;
+  if (it.type === 'note') {
+    const first = (it.note || '').trim().split('\n').slice(0, 3).join('\n');
+    return sheet((it.pinned ? 'Σημείωση μάρκας' : fmtDate(it.date || it.created)) + '\n\n' + (first.length > 160 ? first.slice(0, 160) + '…' : first), [
+      { icon: 'edit', label: 'Επεξεργασία', fn: () => noteEditor({ brand, item: it }) },
+      { icon: 'copy', label: 'Αντιγραφή κειμένου', fn: () => copyText(it.note || '') },
+      { icon: 'share', label: 'Κοινοποίηση', fn: () => shareData({ text: it.note || '' }) },
+      { icon: 'trash', label: 'Διαγραφή σημείωσης', danger: true, fn: () => confirmDeleteNote(brand, it) },
+    ]);
+  }
   if (it.type === 'link') {
     return sheet(it.title || it.url, [
       { icon: 'open', label: 'Άνοιγμα', fn: () => window.open(it.url, '_blank') },
@@ -891,11 +942,73 @@ function tileMenu(it, brand) {
 }
 
 /* --- σημειώσεις & ημερομηνίες --- */
-function editBrandNotes(b) {
-  dialog({
-    title: `Σημειώσεις για ${b.name}`, msg: 'Ισχύουν για όλη τη μάρκα. Για μία μόνο φωτογραφία, κράτα την πατημένη.',
-    fields: [{ id: 'n', type: 'textarea', value: b.notes || '', placeholder: 'π.χ. Τσιπ ID48, λάμα SIP22, OBD με …' }],
-    buttons: [cancelBtn, { label: 'Αποθήκευση', fn: async v => { b.notes = v.n.trim(); await DB.put('brands', b); toast('Αποθηκεύτηκε'); render(); } }]
+/** Σημειώσεις ως κάρτες: νέα σημείωση (item χωρίς αρχείο) ή αλλαγή υπάρχουσας.
+ *  item.pinned → η παλιά σημείωση της μάρκας (brands.notes). */
+function noteEditor({ brand, item, draft }) {
+  const isNew = !item;
+  const ov = $('#overlay');
+  const when = isNew ? brand.name : item.pinned ? `Σημείωση μάρκας · ${brand.name}` : `${brand.name} · ${fmtDate(item.date || item.created)}`;
+  ov.innerHTML = `<div class="backdrop"><div class="sheet note-sheet" role="dialog" aria-label="Σημείωση">
+    <div class="nbar"><button class="nb-btn" id="neCancel">Άκυρο</button>
+      <div class="nb-title">${isNew ? 'Νέα σημείωση' : 'Σημείωση'}</div>
+      <button class="nb-btn strong" id="neSave">${isNew ? 'Προσθήκη' : 'Τέλος'}</button></div>
+    <div class="nmeta">${item && item.pinned ? svg('pin') : svg('note')}<span>${esc(when)}</span></div>
+    <textarea id="neText" class="note-ed" placeholder="Γράψε τη σημείωση… (π.χ. Τσιπ ID48, λάμα SIP22, OBD με …)">${esc(draft != null ? draft : isNew ? '' : item.note || '')}</textarea>
+    ${isNew ? '' : `<div class="ntools"><button class="nt-btn" id="neCopy">${svg('copy')}<span>Αντιγραφή</span></button>
+      <button class="nt-btn danger" id="neDel">${svg('trash')}<span>Διαγραφή</span></button></div>`}
+  </div></div>`;
+  const bd = ov.firstChild, ta = $('#neText');
+  const save = async () => {
+    const text = ta.value.trim();
+    closeOverlay();
+    if (isNew) {
+      if (!text) return;
+      const now = Date.now();
+      await DB.put('items', { brandId: brand.id, type: 'note', note: text, file: null, mime: null, url: null, title: null, duration: 0, thumb: null, created: now, date: now });
+      toast('Η σημείωση αποθηκεύτηκε');
+      return render();
+    }
+    if (!text) return confirmDeleteNote(brand, item);
+    if (text === (item.note || '').trim()) return;
+    if (item.pinned) {
+      const b = await DB.get('brands', brand.id);
+      if (!b) return;
+      b.notes = text; await DB.put('brands', b);
+    } else {
+      const cur = await DB.get('items', item.id);
+      if (!cur) return;
+      cur.note = text; await DB.put('items', cur);
+    }
+    toast('Αποθηκεύτηκε');
+    render();
+  };
+  const cancel = () => {
+    const text = ta.value;
+    if (text.trim() === (isNew ? '' : (item.note || '').trim())) return closeOverlay();
+    dialog({ title: 'Απόρριψη αλλαγών;', msg: 'Ό,τι έγραψες δεν θα αποθηκευτεί.', buttons: [{ label: 'Συνέχεια', cls: 'left', fn: () => noteEditor({ brand, item, draft: text }) }, { label: 'Απόρριψη' }] });
+  };
+  $('#neSave').onclick = save;
+  $('#neCancel').onclick = cancel;
+  bd.addEventListener('click', e => { if (e.target === bd) cancel(); });
+  if (!isNew) {
+    $('#neCopy').onclick = () => copyText(ta.value.trim());
+    $('#neDel').onclick = () => { closeOverlay(); confirmDeleteNote(brand, item); };
+  }
+  // νέα σημείωση: εστίαση αμέσως (μέσα στο ίδιο άγγιγμα), αλλιώς το iOS δεν ανοίγει το πληκτρολόγιο.
+  // υπάρχουσα: πρώτα φαίνεται όλο το κείμενο· ένα άγγιγμα σε αυτό ανοίγει το πληκτρολόγιο.
+  if (isNew || draft != null) {
+    try { ta.focus({ preventScroll: true }); } catch (e) { ta.focus(); }
+    try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) { }
+  }
+}
+function confirmDeleteNote(brand, item) {
+  confirmBox(item.pinned ? 'Διαγραφή της σημείωσης της μάρκας;' : 'Διαγραφή σημείωσης;', 'Διαγραφή', async () => {
+    if (item.pinned) {
+      const b = await DB.get('brands', brand.id);
+      if (b) { b.notes = null; await DB.put('brands', b); }
+    } else await deleteItem(item.id);
+    toast('Η σημείωση διαγράφηκε');
+    render();
   });
 }
 function editNote(it, after) {
@@ -1021,8 +1134,9 @@ async function recordVoice(brandId) {
 }
 
 /* ======================= Προβολή ======================= */
-function openItem(it, list) {
+function openItem(it, list, brand) {
   if (!it) return;
+  if (it.type === 'note') return noteEditor({ brand, item: it });
   if (it.type === 'link') return window.open(it.url, '_blank');
   if (it.type === 'photo') return openPhotoViewer(it, list.filter(i => i.type === 'photo'));
   openMediaViewer(it);
@@ -1239,6 +1353,7 @@ function fileFor(it, blob) {
   return new File([blob], it.name && /\.\w+$/.test(it.name) ? it.name : `${it.type}-${it.id}.${ext}`, { type: blob.type });
 }
 async function shareItem(it) {
+  if (it.type === 'note') return shareData({ text: it.note || '' });
   const blob = await DB.get('files', it.id);
   if (!blob) return;
   const text = [it.note, fmtDate(it.date || it.created)].filter(Boolean).join('\n');
@@ -1247,9 +1362,10 @@ async function shareItem(it) {
   shareData({ text });
 }
 async function shareBrand(b, list) {
-  let text = b.name + (b.notes ? '\n' + b.notes : '');
+  let text = b.name;
   const files = [];
-  for (const it of list) {
+  for (const it of list) { // η σημείωση της μάρκας είναι η πρώτη κάρτα της λίστας
+    if (it.type === 'note') { text += '\n\n' + (it.note || '').trim(); continue; }
     if (it.type === 'link') { text += '\n' + (it.title ? it.title + ': ' : '') + it.url; continue; }
     if (it.note) text += '\n• ' + it.note.replace(/\n/g, ' ');
     const blob = await DB.get('files', it.id);
@@ -1535,7 +1651,7 @@ const Sync = {
     const brands = await DB.all('brands');
     const brandByUid = new Map(brands.map(b => [b.uid, b]));
     // κατέβασμα 4 αρχείων ταυτόχρονα
-    const need = rows.filter(o => !o.deleted && o.kind !== 'link' && o.file && (!byUid.get(o.uid) || byUid.get(o.uid).file !== o.file));
+    const need = rows.filter(o => !o.deleted && o.kind !== 'link' && o.kind !== 'note' && o.file && (!byUid.get(o.uid) || byUid.get(o.uid).file !== o.file));
     const pre = new Map();
     await parallel(need, 4, async o => { pre.set(o.uid, await this.download(tok, me, o.file, o.mime)); });
     for (const o of rows) {
@@ -1553,7 +1669,10 @@ const Sync = {
       let blob = null;
       if (o.kind === 'link') {
         it.type = 'link'; it.url = o.url || ''; it.title = o.title || '';
+      } else if (o.kind === 'note') { // σημείωση: μόνο κείμενο, κανένα αρχείο για κατέβασμα
+        it.type = 'note'; it.file = null; it.mime = null; it.url = null; it.title = null; it.duration = 0; it.thumb = null;
       } else {
+        if (!o.file) { since = Math.max(since, o.sv); continue; } // αρχείο χωρίς όνομα: τίποτα για κατέβασμα
         it.type = o.kind || 'photo';
         it.duration = o.duration || 0;
         if (!local || local.file !== o.file) {
@@ -1626,6 +1745,8 @@ const Sync = {
       const row = { uid: it.uid, brand_uid: b.uid, note: it.note || null, date: it.date || null, created: it.created || it.updated, updated: it.updated, deleted: false };
       if (it.type === 'link') {
         Object.assign(row, { kind: 'link', url: it.url, title: it.title || null, file: null, mime: null, duration: 0 });
+      } else if (it.type === 'note') { // σημείωση: το κείμενο στη στήλη note, χωρίς αρχείο
+        Object.assign(row, { kind: 'note', file: null, mime: null, url: null, title: null, duration: 0 });
       } else {
         const blob = await DB.get('files', it.id);
         if (!blob) return;
@@ -1719,7 +1840,7 @@ async function exportBackup() {
     for (const b of brands) if (b.logo) zip.file(`logos/${b.id}`, b.logo);
     for (const i of items) {
       if (i.thumb) zip.file(`thumbs/${i.id}`, i.thumb);
-      if (i.type !== 'link') { const f = await DB.get('files', i.id); if (f) zip.file(`files/${i.id}`, f); }
+      if (i.type !== 'link' && i.type !== 'note') { const f = await DB.get('files', i.id); if (f) zip.file(`files/${i.id}`, f); }
     }
     const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
     const d = new Date();
@@ -1745,7 +1866,7 @@ async function exportBackup() {
 }
 
 function importBackup() {
-  confirmBox('Η επαναφορά θα αντικαταστήσει ΟΛΕΣ τις τωρινές μάρκες, φωτογραφίες και βίντεο. Συνέχεια;', 'Επιλογή αρχείου', async () => {
+  confirmBox('Η επαναφορά θα αντικαταστήσει ΟΛΕΣ τις τωρινές μάρκες, φωτογραφίες, βίντεο και σημειώσεις. Συνέχεια;', 'Επιλογή αρχείου', async () => {
     const [f] = await pickFiles('.zip,application/zip');
     if (!f) return;
     toast('Επαναφορά…', 20000);
@@ -1765,7 +1886,7 @@ function importBackup() {
         const { hasThumb, ...rest } = i;
         rest.thumb = hasThumb ? await blobOf(`thumbs/${i.id}`, 'image/jpeg') : null;
         await DB.put('items', rest);
-        if (i.type !== 'link') {
+        if (i.type !== 'link' && i.type !== 'note') {
           const fb = await blobOf(`files/${i.id}`, i.mime || (i.type === 'photo' ? 'image/jpeg' : i.type === 'video' ? 'video/mp4' : 'audio/mp4'));
           if (fb) await DB.put('files', fb, i.id);
         }

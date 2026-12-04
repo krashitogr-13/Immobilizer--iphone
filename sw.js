@@ -1,7 +1,7 @@
 // Κρατάει την εφαρμογή στο iPhone για να ανοίγει χωρίς ίντερνετ.
-const VERSION = 'immobilizer-v7';
-const SHELL = ['./', 'index.html', 'app.css?v=3', 'app.js?v=7', 'jszip.min.js', 'manifest.webmanifest',
-  'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+const VERSION = 'immobilizer-v8';
+const SHELL = ['./', 'index.html', 'app.css?v=4', 'app.js?v=8', 'jszip.min.js', 'manifest.webmanifest',
+  'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'img/bg_phone.jpg'];
 const RUNTIME = 'immobilizer-runtime'; // OCR & λογότυπα
 
 self.addEventListener('install', e => {
