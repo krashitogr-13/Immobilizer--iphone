@@ -3,26 +3,50 @@
  */
 'use strict';
 
-/* ======================= Εικονίδια ======================= */
+/* ======================= Εικονίδια (γραμμικά, στυλ iOS) ======================= */
 const ICONS = {
-  add: 'M19,13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
-  search: 'M15.5,14h-0.79l-0.28,-0.27C15.41,12.59 16,11.11 16,9.5 16,5.91 13.09,3 9.5,3S3,5.91 3,9.5 5.91,16 9.5,16c1.61,0 3.09,-0.59 4.23,-1.57l0.27,0.28v0.79l5,4.99L20.49,19l-4.99,-5zM9.5,14C7.01,14 5,11.99 5,9.5S7.01,5 9.5,5 14,7.01 14,9.5 11.99,14 9.5,14z',
-  more: 'M12,8c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2 -2,0.9 -2,2 0.9,2 2,2zM12,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM12,16c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z',
-  back: 'M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z',
-  camera: 'M12,15.2A3.2,3.2 0 1,1 12,8.8A3.2,3.2 0 1,1 12,15.2zM9,2L7.17,4H4c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V6c0,-1.1 -0.9,-2 -2,-2h-3.17L15,2H9zM12,17c-2.76,0 -5,-2.24 -5,-5s2.24,-5 5,-5 5,2.24 5,5 -2.24,5 -5,5z',
-  gallery: 'M22,16V4c0,-1.1 -0.9,-2 -2,-2H8c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2zM11,12l2.03,2.71L16,11l4,5H8l3,-4zM2,6v14c0,1.1 0.9,2 2,2h14v-2H4V6H2z',
-  playCircle: 'M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM10,16.5v-9l6,4.5 -6,4.5z',
-  play: 'M8,5v14l11,-7z',
-  pause: 'M6,19h4V5H6v14zM14,5v14h4V5h-4z',
-  edit: 'M3,17.25V21h3.75L17.81,9.94l-3.75,-3.75L3,17.25zM20.71,7.04c0.39,-0.39 0.39,-1.02 0,-1.41l-2.34,-2.34c-0.39,-0.39 -1.02,-0.39 -1.41,0l-1.83,1.83 3.75,3.75 1.83,-1.83z',
-  share: 'M18,16.08c-0.76,0 -1.44,0.3 -1.96,0.77L8.91,12.7c0.05,-0.23 0.09,-0.46 0.09,-0.7s-0.04,-0.47 -0.09,-0.7l7.05,-4.11c0.54,0.5 1.25,0.81 2.04,0.81 1.66,0 3,-1.34 3,-3s-1.34,-3 -3,-3 -3,1.34 -3,3c0,0.24 0.04,0.47 0.09,0.7L8.04,9.81C7.5,9.31 6.79,9 6,9c-1.66,0 -3,1.34 -3,3s1.34,3 3,3c0.79,0 1.5,-0.31 2.04,-0.81l7.12,4.16c-0.05,0.21 -0.08,0.43 -0.08,0.65 0,1.61 1.31,2.92 2.92,2.92s2.92,-1.31 2.92,-2.92 -1.31,-2.92 -2.92,-2.92z',
-  mic: 'M12,14c1.66,0 2.99,-1.34 2.99,-3L15,5c0,-1.66 -1.34,-3 -3,-3S9,3.34 9,5v6c0,1.66 1.34,3 3,3zM17.3,11c0,3 -2.54,5.1 -5.3,5.1S6.7,14 6.7,11H5c0,3.41 2.72,6.23 6,6.72V21h2v-3.28c3.28,-0.48 6,-3.3 6,-6.72h-1.7z',
-  videocam: 'M17,10.5V7c0,-0.55 -0.45,-1 -1,-1H4c-0.55,0 -1,0.45 -1,1v10c0,0.55 0.45,1 1,1h12c0.55,0 1,-0.45 1,-1v-3.5l4,4v-11l-4,4z',
-  text: 'M2.5,4v3h5v12h3V7h5V4H2.5zM21.5,9h-9v3h3v7h3v-7h3V9z',
-  lock: 'M18,8h-1V6c0,-2.76 -2.24,-5 -5,-5S7,3.24 7,6v2H6c-1.1,0 -2,0.9 -2,2v10c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2V10c0,-1.1 -0.9,-2 -2,-2zM12,17c-1.1,0 -2,-0.9 -2,-2s0.9,-2 2,-2 2,0.9 2,2 -0.9,2 -2,2zM15.1,8H8.9V6c0,-1.71 1.39,-3.1 3.1,-3.1 1.71,0 3.1,1.39 3.1,3.1v2z',
-  backup: 'M19.35,10.04C18.67,6.59 15.64,4 12,4 9.11,4 6.6,5.64 5.35,8.04 2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96zM14,13v4h-4v-4H7l5,-5 5,5h-3z',
+  add: 'M12 5v14M5 12h14',
+  search: 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14zM20 20l-3.5-3.5',
+  more: 'M12 2.5a9.5 9.5 0 1 0 0 19a9.5 9.5 0 1 0 0-19zM7.6 12h.01M12 12h.01M16.4 12h.01',
+  back: 'm15 18-6-6 6-6',
+  camera: 'M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3zM12 9.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z',
+  gallery: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM9 7a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM21 15l-5-5L5 21',
+  playCircle: 'M12 2.5a9.5 9.5 0 1 0 0 19a9.5 9.5 0 1 0 0-19zM10 8.5l5.5 3.5-5.5 3.5z',
+  edit: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z',
+  share: 'M12 3v12M8 7l4-4 4 4M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1',
+  mic: 'M12 2.5a3 3 0 0 0-3 3V12a3 3 0 0 0 6 0V5.5a3 3 0 0 0-3-3zM19 10.5v1.5a7 7 0 0 1-14 0v-1.5M12 19v2.5',
+  videocam: 'M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM22 8l-6 4 6 4z',
+  link: 'M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7',
+  text: 'M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7.5 8.5h9M7.5 12h9M7.5 15.5h5',
+  lock: 'M6 11h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM8 11V7a4 4 0 0 1 8 0v4',
+  unlock: 'M6 11h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM8 11V7a4 4 0 0 1 7.8-1.2',
+  backup: 'M12 3v12M7 10l5 5 5-5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2',
+  restore: 'M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3v5h5',
+  cloud: 'M17.5 19H8a6 6 0 1 1 5.7-8h1.8a4 4 0 0 1 2 8',
+  globe: 'M12 2.5a9.5 9.5 0 1 0 0 19a9.5 9.5 0 1 0 0-19zM2.5 12h19M12 2.5c2.5 2.6 3.8 5.8 3.8 9.5s-1.3 6.9-3.8 9.5c-2.5-2.6-3.8-5.8-3.8-9.5s1.3-6.9 3.8-9.5z',
+  phone: 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2',
+  trash: 'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6',
+  calendar: 'M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM16 2v4M8 2v4M3 10h18',
+  tag: 'M12 2H2v10l9.3 9.3a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4ZM7 7h.01',
+  copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  open: 'M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6',
+  x: 'M18 6 6 18M6 6l12 12',
+  remove: 'M12 2.5a9.5 9.5 0 1 0 0 19a9.5 9.5 0 1 0 0-19zM15 9l-6 6M9 9l6 6',
+  user: 'M12 3a4 4 0 1 0 0 8a4 4 0 1 0 0-8zM4 21a8 8 0 0 1 16 0',
+  face: 'M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M9 9v1M15 9v1M12 9v4h-1M9 16a4.2 4.2 0 0 0 6 0',
+  hash: 'M4 9h16M4 15h16M10 3 8 21M16 3l-2 18',
+  note: 'M14 3v4a1 1 0 0 0 1 1h4M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2ZM9 13h6M9 17h4',
+  del: 'M21 5H9l-7 7 7 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1zM17 9l-6 6M11 9l6 6',
+  photo: 'M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zM9 7a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM21 15l-5-5L5 21',
+  // γεμάτα
+  play: 'M8 5v14l11-7z',
+  pause: 'M6 5h4v14H6zM14 5h4v14h-4z',
+  stop: 'M6 6h12v12H6z',
 };
-const svg = n => `<svg viewBox="0 0 24 24"><path d="${ICONS[n]}"/></svg>`;
+const FILLED = new Set(['play', 'pause', 'stop']);
+const svg = n => FILLED.has(n)
+  ? `<svg viewBox="0 0 24 24" class="ic f" aria-hidden="true"><path d="${ICONS[n]}"/></svg>`
+  : `<svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="${ICONS[n]}"/></svg>`;
 
 /* ======================= Βοηθητικά ======================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -95,7 +119,6 @@ function countText(p, v, a) {
 /* object URLs ανά οθόνη, για να μη γεμίζει η μνήμη */
 let urls = [];
 const blobUrl = b => { const u = URL.createObjectURL(b); urls.push(u); return u; };
-function freeUrls() { urls.forEach(u => URL.revokeObjectURL(u)); urls = []; }
 
 /* ======================= Βάση δεδομένων ======================= */
 const DB = {
@@ -327,36 +350,78 @@ async function deleteBrand(id) {
 }
 
 /* ======================= Παράθυρα ======================= */
-function closeOverlay() { $('#overlay').innerHTML = ''; }
+/** Κλείνει το παράθυρο· ένα αντίγραφο χωρίς ids κάνει την κίνηση εξόδου, για να μπορεί να ανοίξει αμέσως άλλο. */
+function closeOverlay() {
+  const ov = $('#overlay');
+  const node = ov.firstElementChild;
+  ov.innerHTML = '';
+  if (!node || !node.classList.contains('backdrop')) return;
+  node.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
+  node.classList.add('leaving');
+  node.style.pointerEvents = 'none';
+  document.body.appendChild(node);
+  setTimeout(() => node.remove(), 260);
+}
 
-/** Μενού από κάτω. options: [{label, danger, fn}] */
+/** Σύρσιμο προς τα κάτω για κλείσιμο (μόνο στα μενού). */
+function dragToClose(panel, onClose) {
+  let y0 = null, dy = 0;
+  panel.addEventListener('touchstart', e => {
+    if (panel.scrollTop > 0 || e.touches.length !== 1) { y0 = null; return; }
+    y0 = e.touches[0].clientY; dy = 0; panel.style.transition = 'none';
+  }, { passive: true });
+  panel.addEventListener('touchmove', e => {
+    if (y0 == null) return;
+    dy = Math.max(0, e.touches[0].clientY - y0);
+    if (dy > 0) panel.style.transform = `translateY(${dy}px)`;
+  }, { passive: true });
+  panel.addEventListener('touchend', () => {
+    if (y0 == null) return;
+    y0 = null; panel.style.transition = '';
+    if (dy > 90) onClose(); else panel.style.transform = '';
+  });
+}
+
+/** Μενού από κάτω. options: [{label, icon, danger, fn}] */
 function sheet(head, options) {
   const ov = $('#overlay');
-  ov.innerHTML = `<div class="backdrop"><div class="sheet"><div class="grab"></div>
+  ov.innerHTML = `<div class="backdrop"><div class="sheet" role="dialog"><div class="grab"></div>
     ${head ? `<div class="head">${esc(head)}</div>` : ''}
-    ${options.map((o, i) => `<button class="opt ${o.danger ? 'danger' : ''}" data-i="${i}">${esc(o.label)}</button>`).join('')}
-    <button class="opt" data-i="x" style="color:var(--muted);text-align:center">Άκυρο</button></div></div>`;
-  ov.firstChild.addEventListener('click', e => {
-    if (e.target === ov.firstChild) return closeOverlay();
+    <div class="group">${options.map((o, i) => `<button class="opt ${o.danger ? 'danger' : ''}" data-i="${i}">${o.icon ? svg(o.icon) : ''}<span>${esc(o.label)}</span></button>`).join('')}</div>
+    <button class="opt cancel" data-i="x">Άκυρο</button></div></div>`;
+  const bd = ov.firstChild;
+  bd.addEventListener('click', e => {
+    if (e.target === bd) return closeOverlay();
     const b = e.target.closest('.opt');
     if (!b) return;
     closeOverlay();
     if (b.dataset.i !== 'x') options[+b.dataset.i].fn();
   });
+  dragToClose($('.sheet', bd), closeOverlay);
 }
 
-/** Γενικό παράθυρο. fields: [{id,type,value,placeholder}] buttons: [{label, fn(values), cls, keep}] */
+const isDanger = l => /Διαγραφή|Αποσύνδεση|Απενεργοποίηση/.test(l);
+/** Γενικό παράθυρο. fields: [{id,type,value,placeholder}] buttons: [{label, fn(values), cls, keep}]
+ *  Με πεδία ή δικό του html → φύλλο από κάτω· αλλιώς → ειδοποίηση στη μέση (iOS alert). */
 function dialog({ title, msg, html, fields = [], buttons = [] }) {
   const ov = $('#overlay');
-  ov.innerHTML = `<div class="backdrop center"><div class="dialog">
-    ${title ? `<h3>${esc(title)}</h3>` : ''}${msg ? `<div class="msg">${esc(msg)}</div>` : ''}${html || ''}
-    ${fields.map(f => f.type === 'textarea'
-      ? `<textarea id="f_${f.id}" placeholder="${esc(f.placeholder || '')}" class="${f.cls || ''}">${esc(f.value || '')}</textarea>`
-      : `<input id="f_${f.id}" type="${f.type || 'text'}" ${f.inputmode ? `inputmode="${f.inputmode}"` : ''} ${f.maxlength ? `maxlength="${f.maxlength}"` : ''} placeholder="${esc(f.placeholder || '')}" value="${esc(f.value || '')}" autocomplete="off">`).join('')}
-    <div class="btns">${buttons.map((b, i) => `<button data-i="${i}" class="${b.cls || ''}">${esc(b.label)}</button>`).join('')}</div>
-  </div></div>`;
+  const asSheet = fields.length || html;
+  const btns = buttons.map((b, i) => {
+    const primary = asSheet ? i === buttons.length - 1 && b.cls !== 'left' : i === buttons.length - 1;
+    return `<button data-i="${i}" class="${b.cls || ''} ${primary ? 'primary' : ''} ${isDanger(b.label) ? 'danger' : ''}">${esc(b.label)}</button>`;
+  }).join('');
+  ov.innerHTML = asSheet
+    ? `<div class="backdrop"><div class="sheet form" role="dialog"><div class="grab"></div>
+      ${title ? `<h3>${esc(title)}</h3>` : ''}${msg ? `<div class="msg">${esc(msg)}</div>` : ''}${html || ''}
+      ${fields.map(f => f.type === 'textarea'
+        ? `<textarea id="f_${f.id}" placeholder="${esc(f.placeholder || '')}" class="${f.cls || ''}">${esc(f.value || '')}</textarea>`
+        : `<input id="f_${f.id}" type="${f.type || 'text'}" ${f.inputmode ? `inputmode="${f.inputmode}"` : ''} ${f.maxlength ? `maxlength="${f.maxlength}"` : ''} placeholder="${esc(f.placeholder || '')}" value="${esc(f.value || '')}" autocomplete="off">`).join('')}
+      ${buttons.length ? `<div class="btns n${buttons.length}">${btns}</div>` : ''}</div></div>`
+    : `<div class="backdrop center"><div class="alert" role="alertdialog">
+      <div class="atext">${title ? `<h3>${esc(title)}</h3>` : ''}${msg ? `<div class="msg">${esc(msg)}</div>` : ''}</div>
+      <div class="abtns ${buttons.length === 2 ? 'row' : ''}">${btns}</div></div></div>`;
   const vals = () => Object.fromEntries(fields.map(f => [f.id, $('#f_' + f.id).value]));
-  ov.querySelectorAll('.btns button').forEach(btn => btn.onclick = async () => {
+  ov.querySelectorAll('.btns button, .abtns button').forEach(btn => btn.onclick = async () => {
     const b = buttons[+btn.dataset.i];
     const v = vals();
     if (!b.keep) closeOverlay();
@@ -370,6 +435,16 @@ const cancelBtn = { label: 'Άκυρο', cls: 'left' };
 
 function confirmBox(message, okLabel, fn) {
   dialog({ title: message, buttons: [cancelBtn, { label: okLabel, fn }] });
+}
+
+/* Με ανοιχτό πληκτρολόγιο στο iPhone, τα παράθυρα μένουν στο ορατό κομμάτι της οθόνης. */
+if (window.visualViewport) {
+  const vv = window.visualViewport;
+  const fit = () => {
+    document.documentElement.style.setProperty('--vvh', vv.height + 'px');
+    document.documentElement.style.setProperty('--vvt', vv.offsetTop + 'px');
+  };
+  vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit();
 }
 
 /* ======================= Επιλογή αρχείων / κάμερα ======================= */
@@ -391,17 +466,153 @@ function pickFiles(accept, { capture, multiple } = {}) {
 
 /* ======================= Πλοήγηση ======================= */
 let route = { view: 'home' };
+let navDir = 'fwd', shownKey = null, homeScroll = 0;
 function go(r, push = true) {
+  if (route.view === 'home') homeScroll = window.scrollY;
   route = r;
+  navDir = 'fwd';
   if (push) history.pushState(r, '');
   render();
 }
-window.addEventListener('popstate', e => { closeOverlay(); route = e.state || { view: 'home' }; render(); });
+window.addEventListener('popstate', e => {
+  closeOverlay();
+  if (route.view === 'home') homeScroll = window.scrollY;
+  route = e.state || { view: 'home' };
+  navDir = 'back';
+  render();
+});
 
 async function render() {
-  freeUrls();
+  const key = route.view === 'brand' ? 'brand:' + route.id : 'home';
+  const changed = key !== shownKey;
+  const keepY = window.scrollY;
+  const old = urls; urls = [];
   if (route.view === 'brand') await renderBrand(route.id);
   else await renderHome();
+  old.forEach(u => URL.revokeObjectURL(u)); // μετά τη νέα οθόνη, για να μην αναβοσβήνουν οι εικόνες
+  const scr = $('#app .screen');
+  if (changed) {
+    if (scr && shownKey !== null) scr.classList.add(navDir === 'back' ? 'in-back' : 'in-fwd');
+    window.scrollTo(0, key === 'home' && navDir === 'back' ? homeScroll : 0);
+  } else window.scrollTo(0, keepY);
+  shownKey = key;
+  navDir = 'fwd';
+  onScroll();
+}
+
+/* μικρός τίτλος πάνω όταν κυλάει η σελίδα (όπως στο iOS) */
+function onScroll() {
+  const nav = $('#nav');
+  if (nav) nav.classList.toggle('scrolled', window.scrollY > (+nav.dataset.at || 40));
+}
+window.addEventListener('scroll', onScroll, { passive: true });
+
+/* ======================= Κοινά κομμάτια ======================= */
+function monoFor(name) {
+  const w = String(name || '').trim().split(/[\s\-]+/).filter(Boolean);
+  if (!w.length) return '?';
+  const m = w.length > 1 ? w[0][0] + w[1][0] : w[0].slice(0, 2);
+  return m.toLocaleUpperCase('el');
+}
+/** Λογότυπο μάρκας σε λευκό στρογγυλεμένο τετράγωνο (ή τα αρχικά της). */
+function logoHtml(b, cls = 'logo') {
+  if (b.logo) return `<span class="${cls}"><img src="${blobUrl(b.logo)}" alt=""></span>`;
+  return `<span class="${cls} letters" style="color:${darker(colorFor(b.name), .82)}">${esc(monoFor(b.name))}</span>`;
+}
+const filesText = n => n === 1 ? '1 αρχείο' : `${n} αρχεία`;
+const dayFmt = new Intl.DateTimeFormat('el-GR', { day: 'numeric', month: 'short' });
+const dayYearFmt = new Intl.DateTimeFormat('el-GR', { day: 'numeric', month: 'short', year: 'numeric' });
+function shortDay(ms) {
+  const d = new Date(ms);
+  return (d.getFullYear() === new Date().getFullYear() ? dayFmt : dayYearFmt).format(d).replace(/\./g, '');
+}
+
+/* ======================= Κατάσταση συγχρονισμού ======================= */
+let syncStarted = 0;
+function syncState() {
+  if (!Sync.configured() || !Sync.loggedIn()) return ['off', 'Χωρίς συγχρονισμό'];
+  if (!navigator.onLine) return ['off', 'Εκτός σύνδεσης'];
+  if (Sync.running && Date.now() - syncStarted > 600) return ['busy', 'Συγχρονισμός…'];
+  if (Sync.lastError) return ['err', 'Σφάλμα συγχρονισμού'];
+  return ['ok', 'Συγχρονισμένο'];
+}
+function paintSync() {
+  const p = $('#syncPill');
+  if (!p) return;
+  const [c, t] = syncState();
+  p.className = 'sync-pill ' + c;
+  $('.t', p).textContent = t;
+}
+window.addEventListener('online', paintSync);
+window.addEventListener('offline', paintSync);
+
+/* ======================= Σύνδεσμος στο πρόχειρο ======================= */
+let clipUrl = '';
+const urlIn = t => ((String(t || '').match(/https?:\/\/\S+/) || [])[0] || '');
+function ytId(u) {
+  const m = String(u || '').match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([\w-]{6,})/);
+  return m ? m[1] : '';
+}
+function hostOf(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } }
+/** Διαβάζει το πρόχειρο μόνο αν επιτρέπεται χωρίς ερώτηση (στο iPhone δεν επιτρέπεται· εκεί δουλεύει η επικόλληση στην αναζήτηση). */
+async function checkClipboard() {
+  try {
+    if (!navigator.permissions || !navigator.clipboard) return;
+    const st = await navigator.permissions.query({ name: 'clipboard-read' });
+    if (st.state !== 'granted') return;
+    const u = urlIn(await navigator.clipboard.readText());
+    if (u && u !== localStorage.getItem('clipSeen') && u !== clipUrl) { clipUrl = u; if (route.view === 'home') drawClip(); }
+  } catch (e) { }
+}
+function drawClip() {
+  const box = $('#clipBanner');
+  if (!box) return;
+  const u = urlIn(searchText) || clipUrl;
+  if (!u) { box.innerHTML = ''; return; }
+  const yt = ytId(u);
+  box.innerHTML = `<div class="banner link">
+    <span class="bsq yt">${svg('play')}</span>
+    <span class="btext"><b>${yt ? 'Σύνδεσμος YouTube' : 'Σύνδεσμος'}</b><span class="ell">${esc((urlIn(searchText) ? '' : 'Αντιγράφηκε · ') + u.replace(/^https?:\/\/(www\.)?/, ''))}</span></span>
+    <button class="pill-btn" id="clipPut">Βάλε σε…</button>
+    <button class="x-btn" id="clipX" aria-label="Κλείσιμο">${svg('x')}</button></div>`;
+  $('#clipPut').onclick = () => brandPicker(u);
+  $('#clipX').onclick = () => { localStorage.setItem('clipSeen', u); clipUrl = ''; if (urlIn(searchText)) { searchText = ''; $('#search').value = ''; $('#search').oninput({ target: $('#search') }); } drawClip(); };
+}
+/** Διάλεξε μάρκα για έναν σύνδεσμο. */
+async function brandPicker(u) {
+  const brands = (await DB.all('brands')).sort((a, b) => new Intl.Collator('el').compare(a.name || '', b.name || ''));
+  const ov = $('#overlay');
+  const local = [];
+  const row = b => { const lg = b.logo ? (() => { const x = URL.createObjectURL(b.logo); local.push(x); return `<span class="logo sm"><img src="${x}" alt=""></span>`; })() : `<span class="logo sm letters" style="color:${darker(colorFor(b.name), .82)}">${esc(monoFor(b.name))}</span>`;
+    return `<button class="opt pick" data-id="${b.id}">${lg}<span>${esc(b.name)}</span></button>`; };
+  ov.innerHTML = `<div class="backdrop"><div class="sheet tall" role="dialog"><div class="grab"></div>
+    <h3>Βάλε τον σύνδεσμο σε…</h3><div class="msg ell">${esc(u)}</div>
+    <label class="search in-sheet">${svg('search')}<input id="pickQ" type="search" placeholder="Αναζήτηση μάρκας" autocomplete="off"></label>
+    <div class="group" id="pickList">${brands.map(row).join('')}</div>
+    <button class="opt cancel" data-x="1">Άκυρο</button></div></div>`;
+  const bd = ov.firstChild;
+  const free = () => local.forEach(x => URL.revokeObjectURL(x));
+  bd.addEventListener('click', e => {
+    if (e.target === bd || e.target.closest('[data-x]')) { free(); return closeOverlay(); }
+    const p = e.target.closest('.pick');
+    if (!p) return;
+    free(); closeOverlay();
+    localStorage.setItem('clipSeen', u); clipUrl = '';
+    if (urlIn(searchText)) searchText = '';
+    go({ view: 'brand', id: +p.dataset.id });
+    setTimeout(() => addLinkDialog(+p.dataset.id, u), 350);
+  });
+  $('#pickQ').oninput = e => {
+    const q = norm(e.target.value.trim());
+    $('#pickList').querySelectorAll('.pick').forEach(el => el.classList.toggle('hidden', !!q && !norm(el.textContent).includes(q)));
+  };
+}
+async function pasteLinkFromClipboard() {
+  let t = '';
+  try { t = await navigator.clipboard.readText(); } catch (e) { }
+  const u = urlIn(t);
+  if (u) return brandPicker(u);
+  toast('Δεν υπάρχει σύνδεσμος στο πρόχειρο. Αντίγραψέ τον πρώτα (π.χ. στο YouTube: Κοινοποίηση → Αντιγραφή).', 4000);
 }
 
 /* ======================= Αρχική ======================= */
@@ -411,71 +622,75 @@ async function renderHome() {
   const brands = await DB.all('brands');
   const items = await DB.all('items');
   const stats = {};
-  let P = 0, V = 0, A = 0;
+  let P = 0, V = 0, A = 0, L = 0;
   for (const it of items) {
-    const s = stats[it.brandId] || (stats[it.brandId] = { p: 0, v: 0, a: 0, text: '' });
-    if (it.type === 'photo') { s.p++; P++; } else if (it.type === 'audio') { s.a++; A++; } else { s.v++; V++; }
+    const s = stats[it.brandId] || (stats[it.brandId] = { n: 0, text: '' });
+    s.n++;
+    if (it.type === 'photo') P++; else if (it.type === 'audio') A++; else if (it.type === 'link') L++; else V++;
     s.text += ' ' + (it.note || '') + ' ' + (it.title || '');
   }
   const col = new Intl.Collator('el');
   brands.sort((a, b) => col.compare(a.name || '', b.name || ''));
 
-  let st = `${brands.length} ${brands.length === 1 ? 'μάρκα' : 'μάρκες'}  ·  ${photosText(P).toLocaleLowerCase('el')}`;
-  if (V) st += `  ·  ${V} βίντεο`;
-  if (A) st += `  ·  ${A === 1 ? '1 ηχητικό' : A + ' ηχητικά'}`;
+  let st = `${brands.length} ${brands.length === 1 ? 'μάρκα' : 'μάρκες'} · ${photosText(P).toLocaleLowerCase('el')}`;
+  if (V) st += ` · ${V} βίντεο`;
+  if (L) st += ` · ${L} ${L === 1 ? 'σύνδεσμος' : 'σύνδεσμοι'}`;
+  if (A) st += ` · ${A === 1 ? '1 ηχητικό' : A + ' ηχητικά'}`;
 
   // υπενθύμιση backup
   const now = Date.now(), last = +localStorage.getItem('lastBackup') || 0;
   const since = last || +localStorage.getItem('firstRun') || now;
   const days = Math.floor((now - since) / DAY);
   const showBanner = (P + V + A) > 0 && days >= 7 && now > (+localStorage.getItem('backupSnooze') || 0);
+  const email = Sync.loggedIn() ? Sync.email() : '';
 
-  $('#app').innerHTML = `<div class="screen">
-    <div class="hero">
-      <div class="titles"><div class="sub">Το αρχείο μου</div><h1>IMMOBILIZER</h1><div class="chip">${esc(st)}</div></div>
-      <button class="icon-btn" id="homeMore">${svg('more')}</button>
+  $('#app').innerHTML = `
+    <div class="nav" id="nav" data-at="52"><div class="nav-title">Μάρκες</div></div>
+    <div class="screen home">
+    <div class="toprow">
+      <button class="sync-pill" id="syncPill"><span class="dot"></span><span class="t"></span></button>
+      <button class="avatar" id="homeMore" aria-label="Ρυθμίσεις">${email ? esc(email[0].toLocaleUpperCase('el')) : svg('user')}</button>
     </div>
-    <div class="search">${svg('search')}<input id="search" type="search" placeholder="Αναζήτηση μάρκας ή σημείωσης…" value="${esc(searchText)}" autocomplete="off"></div>
+    <h1 class="large-title">Μάρκες</h1>
+    <label class="search">${svg('search')}<input id="search" type="search" placeholder="Αναζήτηση μάρκας ή σημείωσης" value="${esc(searchText)}" autocomplete="off" enterkeyhint="search"></label>
     ${!isStandalone() && isIOS() ? (inAppBrowser()
-      ? `<div class="banner" style="border-color:#FF6F7F"><div class="bicon g-red">${svg('share')}</div>
-      <div class="btext"><b>Άνοιξέ την στο Safari!</b><br>Πάτα τις ••• πάνω δεξιά → «Άνοιγμα στο Safari». Από εδώ δεν μπαίνει στην αρχική οθόνη.</div></div>`
-      : `<div class="banner" id="installBanner"><div class="bicon g-pink">${svg('add')}</div>
-      <div class="btext"><b>Πρόσθεσέ την στην αρχική οθόνη</b><br>για να ανοίγει σαν εφαρμογή.</div><button class="pill-btn" id="howInstall">Πώς;</button></div>`) : ''}
-    ${showBanner ? `<div class="banner"><div class="bicon">${svg('backup')}</div>
-      <div class="btext">${last ? `Έχεις ${days} μέρες χωρίς backup.` : 'Δεν έχεις κάνει ποτέ backup.'}<br>Κάνε ένα για να μη χαθεί τίποτα.</div>
-      <button class="pill-btn" id="backupNow">Backup</button><button class="x-btn" id="backupLater">✕</button></div>` : ''}
-    <div class="grid-brands" id="grid"></div>
-    <button class="fab" id="addBrand">${svg('add')}Νέα μάρκα</button>
-  </div>`;
+      ? `<div class="banner warn"><span class="bsq red">${svg('share')}</span>
+      <span class="btext"><b>Άνοιξέ την στο Safari</b><span>Πάτα τις τρεις τελείες πάνω δεξιά → «Άνοιγμα στο Safari». Από εδώ δεν μπαίνει στην αρχική οθόνη.</span></span></div>`
+      : `<div class="banner" id="installBanner"><span class="bsq blue">${svg('phone')}</span>
+      <span class="btext"><b>Πρόσθεσέ την στην αρχική οθόνη</b><span>για να ανοίγει σαν εφαρμογή.</span></span><button class="pill-btn" id="howInstall">Πώς;</button></div>`) : ''}
+    ${showBanner ? `<div class="banner"><span class="bsq green">${svg('backup')}</span>
+      <span class="btext"><b>${last ? `${days} μέρες χωρίς backup` : 'Δεν έχεις κάνει ποτέ backup'}</b><span>Κάνε ένα για να μη χαθεί τίποτα.</span></span>
+      <button class="pill-btn" id="backupNow">Backup</button><button class="x-btn" id="backupLater" aria-label="Αργότερα">${svg('x')}</button></div>` : ''}
+    <div id="clipBanner"></div>
+    <div class="brand-grid" id="grid"></div>
+    <div class="footnote">${esc(st)}</div>
+  </div>
+  <button class="fab" id="addBrand" aria-label="Νέα μάρκα">${svg('add')}</button>`;
 
   const grid = $('#grid');
   const draw = () => {
-    const q = norm(searchText.trim());
+    const q = urlIn(searchText) ? '' : norm(searchText.trim());
     const shown = brands.filter(b => !q || norm(b.name).includes(q) || norm(b.notes).includes(q) || norm((stats[b.id] || {}).text).includes(q));
     if (!shown.length) {
-      grid.innerHTML = `<div class="empty" style="grid-column:1/-1">${brands.length ? 'Δεν βρέθηκε μάρκα.' : 'Δεν υπάρχουν μάρκες ακόμα.<br><span class="muted">Πάτα «Νέα μάρκα» για να ξεκινήσεις.</span>'}</div>`;
+      grid.innerHTML = `<div class="empty">${brands.length ? 'Δεν βρέθηκε μάρκα.' : 'Δεν υπάρχουν μάρκες ακόμα.<br><span class="muted">Πάτα το + για να ξεκινήσεις.</span>'}</div>`;
       return;
     }
-    grid.innerHTML = shown.map((b, i) => {
-      const s = stats[b.id] || { p: 0, v: 0, a: 0 };
-      const c = colorFor(b.name);
-      const logo = b.logo ? `<img src="${blobUrl(b.logo)}" alt="">`
-        : `<div class="letter" style="background:linear-gradient(135deg,${lighter(c)},${darker(c, .8)})">${esc(letterFor(b.name))}</div>`;
-      return `<div class="brand-card" data-id="${b.id}" style="animation-delay:${Math.min(i, 12) * 30}ms">
-        <div class="logo-circle">${logo}</div>
-        <div class="name" style="color:${pastel(c)}">${esc(b.name)}</div>
-        <div class="count">${esc(countText(s.p, s.v, s.a))}</div></div>`;
-    }).join('');
+    grid.innerHTML = shown.map(b => `<button class="brand-cell" data-id="${b.id}">
+        ${logoHtml(b)}<span class="name">${esc(b.name)}</span><span class="count">${filesText((stats[b.id] || { n: 0 }).n)}</span></button>`).join('');
   };
   draw();
-  grid.onclick = e => { const c = e.target.closest('.brand-card'); if (c) go({ view: 'brand', id: +c.dataset.id }); };
-  $('#search').oninput = e => { searchText = e.target.value; draw(); };
+  drawClip();
+  paintSync();
+  grid.onclick = e => { const c = e.target.closest('.brand-cell'); if (c) go({ view: 'brand', id: +c.dataset.id }); };
+  $('#search').oninput = e => { searchText = e.target.value; draw(); drawClip(); };
+  $('#search').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
   $('#addBrand').onclick = newBrand;
   $('#homeMore').onclick = homeMenu;
+  $('#syncPill').onclick = syncDialog;
   if ($('#backupNow')) $('#backupNow').onclick = exportBackup;
   if ($('#backupLater')) $('#backupLater').onclick = () => { localStorage.setItem('backupSnooze', String(Date.now() + 3 * DAY)); render(); };
   if ($('#howInstall')) $('#howInstall').onclick = showInstallHelp;
-  window.scrollTo(0, 0);
+  checkClipboard();
 }
 
 function newBrand() {
@@ -487,7 +702,7 @@ function newBrand() {
         if (!name) return toast('Γράψε ένα όνομα');
         const id = await DB.put('brands', { name, notes: '', logo: null, color: null, created: Date.now() });
         go({ view: 'brand', id });
-        setTimeout(() => logoMenu(id), 300);
+        setTimeout(() => logoMenu(id), 350);
       }
     }]
   });
@@ -495,104 +710,151 @@ function newBrand() {
 
 function homeMenu() {
   const on = !!localStorage.getItem('lockPin');
-  sheet(null, [
-    { label: Sync.loggedIn() ? '☁  Συγχρονισμός: ' + Sync.email() : '☁  Συγχρονισμός με το άλλο κινητό', fn: syncDialog },
-    { label: on ? '🔒  Κλείδωμα: Ενεργό' : '🔓  Κλείδωμα: Ανενεργό', fn: lockSettings },
-    { label: '💾  Αντίγραφο ασφαλείας (backup)', fn: exportBackup },
-    { label: '♻  Επαναφορά από αντίγραφο', fn: importBackup },
-    { label: '🌐  Αυτόματη εύρεση λογότυπων', fn: () => fetchLogos(false) },
-    { label: '📱  Πώς μπαίνει στην αρχική οθόνη', fn: showInstallHelp },
+  sheet(Sync.loggedIn() ? Sync.email() : null, [
+    { icon: 'cloud', label: Sync.loggedIn() ? 'Συγχρονισμός' : 'Συγχρονισμός με το άλλο κινητό', fn: syncDialog },
+    { icon: on ? 'lock' : 'unlock', label: on ? 'Κλείδωμα: Ενεργό' : 'Κλείδωμα: Ανενεργό', fn: lockSettings },
+    { icon: 'link', label: 'Βάλε σύνδεσμο από το πρόχειρο', fn: pasteLinkFromClipboard },
+    { icon: 'backup', label: 'Αντίγραφο ασφαλείας (backup)', fn: exportBackup },
+    { icon: 'restore', label: 'Επαναφορά από αντίγραφο', fn: importBackup },
+    { icon: 'globe', label: 'Αυτόματη εύρεση λογότυπων', fn: () => fetchLogos(false) },
+    { icon: 'phone', label: 'Πώς μπαίνει στην αρχική οθόνη', fn: showInstallHelp },
   ]);
 }
 
 /* ======================= Σελίδα μάρκας ======================= */
+const FILTERS = [['all', 'Όλα'], ['photo', 'Φωτό'], ['video', 'Βίντεο'], ['link', 'Links'], ['audio', 'Ήχος']];
+let brandFilter = { id: null, f: 'all' };
+
 async function renderBrand(id) {
   const b = await DB.get('brands', id);
   if (!b) return go({ view: 'home' }, false);
-  const items = await DB.byBrand(id);
-  const links = items.filter(i => i.type === 'link').sort((x, y) => y.id - x.id);
-  const media = items.filter(i => i.type !== 'link').sort((x, y) => y.id - x.id);
-  const list = [...links, ...media];
-  const p = media.filter(i => i.type === 'photo').length, a = media.filter(i => i.type === 'audio').length;
-  const v = links.length + media.filter(i => i.type === 'video').length;
-
-  const color = b.logo ? (b.color || '#E8336F') : colorFor(b.name);
-  const logo = b.logo ? `<img src="${blobUrl(b.logo)}" alt="">`
-    : `<div class="letter" style="font-size:40px;background:linear-gradient(135deg,${lighter(color)},${darker(color, .8)})">${esc(letterFor(b.name))}</div>`;
+  const list = (await DB.byBrand(id)).sort((x, y) => y.id - x.id);
+  const has = { all: 1 };
+  for (const it of list) has[it.type] = 1;
+  if (brandFilter.id !== id) brandFilter = { id, f: 'all' };
+  const filters = FILTERS.filter(([k]) => k !== 'audio' || has.audio);
+  if (!filters.some(([k]) => k === brandFilter.f)) brandFilter.f = 'all';
   const hasNotes = b.notes && b.notes.trim();
 
-  $('#app').innerHTML = `<div class="screen">
-    <div class="bhead" style="background:linear-gradient(135deg,${lighter(color)},${color},${darker(color, .62)})">
-      <div class="row"><button class="icon-btn" id="back">${svg('back')}</button><div class="sp"></div>
-        <button class="icon-btn" id="shareAll">${svg('share')}</button><button class="icon-btn" id="bMore">${svg('more')}</button></div>
-      <div class="info"><button class="logo-card" id="logoBtn">${logo}</button>
-        <div class="texts"><h2>${esc(b.name)}</h2><div class="chip">${esc(countText(p, v, a))}</div>
-        <div class="hint">Πάτα το λογότυπο για αλλαγή</div></div></div>
+  $('#app').innerHTML = `
+    <div class="nav solid-actions" id="nav" data-at="70">
+      <button class="nav-back" id="back">${svg('back')}<span>Μάρκες</span></button>
+      <div class="nav-title">${esc(b.name)}</div>
+      <div class="nav-actions"><button class="nav-icon" id="shareAll" aria-label="Κοινοποίηση">${svg('share')}</button>
+        <button class="nav-icon" id="bMore" aria-label="Περισσότερα">${svg('more')}</button></div>
     </div>
-    <div class="notes-card" id="notesCard"><div class="round-icon">${svg('edit')}</div><div style="flex:1;min-width:0">
-      <div class="label">ΣΗΜΕΙΩΣΕΙΣ ΜΑΡΚΑΣ</div>
-      <div class="notes-text ${hasNotes ? '' : 'placeholder'}">${hasNotes ? esc(b.notes) : 'Πάτα για γενικές πληροφορίες της μάρκας (τσιπ, λάμες, εργαλεία, μέθοδος…)'}</div></div></div>
-    <div class="section-title">Φωτογραφίες &amp; βίντεο</div>
-    <div class="grid-items" id="items">${list.length ? list.map((it, i) => tileHtml(it, i)).join('') :
-      `<div class="empty" style="grid-column:1/-1"><span class="muted">Τίποτα ακόμα.<br>Πρόσθεσε φωτογραφίες ή βίντεο από κάτω.</span></div>`}</div>
-    <div class="actions">
-      <button class="act" id="aPhoto"><span class="c g-blue">${svg('camera')}</span>Φωτογραφία</button>
-      <button class="act" id="aVideo"><span class="c g-purple">${svg('videocam')}</span>Βίντεο</button>
-      <button class="act" id="aVoice"><span class="c g-pink">${svg('mic')}</span>Φωνή</button>
-      <button class="act" id="aGallery"><span class="c g-green">${svg('gallery')}</span>Συλλογή</button>
-      <button class="act" id="aYoutube"><span class="c g-red">${svg('playCircle')}</span>YouTube</button>
+    <div class="screen brand">
+    <div class="bhead">
+      <button class="logo-btn" id="logoBtn" aria-label="Αλλαγή λογότυπου">${logoHtml(b, 'logo lg')}<span class="badge">${svg('camera')}</span></button>
+      <div class="texts"><h1>${esc(b.name)}</h1><div class="sub">${filesText(list.length)}</div></div>
     </div>
+    <div class="actions4">
+      <button class="act" id="aPhoto">${svg('camera')}<span>Φωτό</span></button>
+      <button class="act" id="aVideo">${svg('videocam')}<span>Βίντεο</span></button>
+      <button class="act" id="aNote">${svg('edit')}<span>Σημείωση</span></button>
+      <button class="act" id="aLink">${svg('link')}<span>Σύνδεσμος</span></button>
+    </div>
+    <button class="note-card ${hasNotes ? '' : 'empty'}" id="notesCard">${svg('note')}<span class="txt">${hasNotes ? esc(b.notes) : 'Σημειώσεις μάρκας: τσιπ, λάμες, εργαλεία, μέθοδος…'}</span></button>
+    <div class="segmented" id="seg" style="--n:${filters.length}"><span class="thumb"></span>${filters.map(([k, l]) => `<button data-f="${k}">${l}</button>`).join('')}</div>
+    <div class="media-grid" id="items"></div>
+    ${list.length ? '<div class="footnote">Κράτα πατημένο ένα αρχείο για σημείωση, ημερομηνία ή διαγραφή.</div>' : ''}
   </div>`;
 
-  $('#back').onclick = () => history.length > 1 ? history.back() : go({ view: 'home' });
+  $('#back').onclick = () => history.length > 1 && history.state && history.state.view === 'brand' ? history.back() : go({ view: 'home' });
   $('#logoBtn').onclick = () => logoMenu(id);
   $('#notesCard').onclick = () => editBrandNotes(b);
   $('#shareAll').onclick = () => shareBrand(b, list);
-  $('#bMore').onclick = () => sheet(null, [
-    { label: '🏷  Αλλαγή λογότυπου', fn: () => logoMenu(id) },
-    { label: '✏️  Μετονομασία', fn: () => renameBrand(b) },
-    { label: '📤  Κοινοποίηση όλων', fn: () => shareBrand(b, list) },
-    { label: '🗑  Διαγραφή μάρκας', danger: true, fn: () => confirmBox(`Διαγραφή μάρκας «${b.name}»; Θα σβηστούν και όλα τα αρχεία της.`, 'Διαγραφή', async () => { await deleteBrand(id); go({ view: 'home' }); }) },
+  $('#bMore').onclick = () => sheet(b.name, [
+    { icon: 'tag', label: 'Αλλαγή λογότυπου', fn: () => logoMenu(id) },
+    { icon: 'edit', label: 'Μετονομασία', fn: () => renameBrand(b) },
+    { icon: 'share', label: 'Κοινοποίηση όλων', fn: () => shareBrand(b, list) },
+    { icon: 'trash', label: 'Διαγραφή μάρκας', danger: true, fn: () => confirmBox(`Διαγραφή μάρκας «${b.name}»; Θα σβηστούν και όλα τα αρχεία της.`, 'Διαγραφή', async () => { await deleteBrand(id); go({ view: 'home' }); }) },
   ]);
-  $('#aPhoto').onclick = () => addMedia(id, 'image/*', { capture: 'environment' });
-  $('#aVideo').onclick = () => addMedia(id, 'video/*', { capture: 'environment' });
-  $('#aGallery').onclick = () => addMedia(id, 'image/*,video/*', { multiple: true });
-  $('#aVoice').onclick = () => recordVoice(id);
-  $('#aYoutube').onclick = () => addLinkDialog(id);
+  $('#aPhoto').onclick = () => sheet('Φωτογραφία', [
+    { icon: 'camera', label: 'Τράβηξε φωτογραφία', fn: () => addMedia(id, 'image/*', { capture: 'environment' }) },
+    { icon: 'gallery', label: 'Από τη συλλογή (φωτό & βίντεο)', fn: () => addMedia(id, 'image/*,video/*', { multiple: true }) },
+  ]);
+  $('#aVideo').onclick = () => sheet('Βίντεο', [
+    { icon: 'videocam', label: 'Τράβηξε βίντεο', fn: () => addMedia(id, 'video/*', { capture: 'environment' }) },
+    { icon: 'gallery', label: 'Από τη συλλογή', fn: () => addMedia(id, 'video/*', { multiple: true }) },
+    { icon: 'link', label: 'Σύνδεσμος YouTube', fn: () => addLinkDialog(id) },
+  ]);
+  $('#aNote').onclick = () => sheet('Σημείωση', [
+    { icon: 'edit', label: 'Γραπτή σημείωση μάρκας', fn: () => editBrandNotes(b) },
+    { icon: 'mic', label: 'Φωνητική σημείωση (εγγραφή)', fn: () => recordVoice(id) },
+  ]);
+  $('#aLink').onclick = () => addLinkDialog(id);
 
-  const grid = $('#items');
+  const grid = $('#items'), seg = $('#seg');
+  const draw = () => {
+    const f = brandFilter.f;
+    const shown = f === 'all' ? list : list.filter(i => i.type === f);
+    const idx = filters.findIndex(([k]) => k === f);
+    seg.style.setProperty('--i', idx);
+    seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.f === f));
+    grid.innerHTML = shown.length ? shown.map(cardHtml).join('')
+      : `<div class="empty">${list.length ? 'Τίποτα σε αυτή την κατηγορία.' : 'Τίποτα ακόμα.<br><span class="muted">Πρόσθεσε φωτογραφίες, βίντεο ή συνδέσμους από τα κουμπιά πάνω.</span>'}</div>`;
+    grid.dataset.list = '';
+    grid._shown = shown;
+  };
+  draw();
+  seg.onclick = e => { const x = e.target.closest('button'); if (!x || x.dataset.f === brandFilter.f) return; brandFilter.f = x.dataset.f; draw(); };
   const byId = Object.fromEntries(list.map(i => [i.id, i]));
-  onTiles(grid, it => openItem(byId[it], list), it => tileMenu(byId[it], b));
+  onTiles(grid, it => openItem(byId[it], grid._shown || list), it => tileMenu(byId[it], b));
 }
 
-function tileHtml(it, i) {
-  const delay = `animation-delay:${Math.min(i, 15) * 20}ms`;
-  const note = it.note && it.note.trim();
-  const info = note ? `<div class="tinfo"><div class="n">📝 ${esc(note.replace(/\n/g, ' '))}</div><div class="d">📅 ${shortDate(it.date || it.created)}</div></div>` : '';
-  if (it.type === 'link') {
-    return `<div class="tile link" data-id="${it.id}" style="${delay}"><div class="box">${svg('playCircle')}<div class="t">${esc(it.title || it.url.replace(/^https?:\/\/(www\.)?/, ''))}</div></div></div>`;
+/** Ψεύτικη κυματομορφή, ίδια κάθε φορά για το ίδιο αρχείο. */
+function waveSvg(seed) {
+  let x = (seed * 9301 + 49297) % 233280, bars = '';
+  for (let i = 0; i < 15; i++) {
+    x = (x * 9301 + 49297) % 233280;
+    const h = 6 + Math.round((x / 233280) * 30);
+    bars += `<rect x="${2 + i * 8}" y="${20 - h / 2}" width="4" height="${h}" rx="2"/>`;
   }
-  if (it.type === 'audio') {
-    return `<div class="tile audio" data-id="${it.id}" style="${delay}"><div class="box">${svg('mic')}<div class="t">Φωνητική σημείωση</div></div>
-      ${it.duration ? `<div class="dur">${fmtDur(it.duration)}</div>` : ''}${info}</div>`;
-  }
-  const th = it.thumb ? `<img class="th" src="${blobUrl(it.thumb)}" alt="">` : '';
-  const video = it.type === 'video' ? `<div class="play-badge">${svg('play')}</div>${it.duration ? `<div class="dur">${fmtDur(it.duration)}</div>` : ''}` : '';
-  return `<div class="tile" data-id="${it.id}" style="${delay}">${th}${video}${info}</div>`;
+  return `<svg class="wave" viewBox="0 0 120 40" aria-hidden="true">${bars}</svg>`;
 }
 
-/** Πάτημα & παρατεταμένο πάτημα στις μικρογραφίες. */
+function cardHtml(it) {
+  const note = (it.note || '').trim().split('\n')[0];
+  const day = shortDay(it.date || it.created || Date.now());
+  let thumb, title, meta, kind = it.type;
+  if (kind === 'link') {
+    const yt = ytId(it.url);
+    thumb = `${yt ? `<img class="th" src="https://i.ytimg.com/vi/${esc(yt)}/mqdefault.jpg" alt="" loading="lazy" onerror="this.remove()">` : ''}<span class="yt-chip">${svg('play')}</span>`;
+    title = it.title || note || String(it.url || '').replace(/^https?:\/\/(www\.)?/, '');
+    meta = yt ? 'YouTube' : (hostOf(it.url) || 'Σύνδεσμος');
+  } else if (kind === 'audio') {
+    thumb = waveSvg(it.id) + (it.duration ? `<span class="dur">${fmtDur(it.duration)}</span>` : '');
+    title = note || 'Φωνητική σημείωση';
+    meta = `Ήχος${it.duration ? ' · ' + fmtDur(it.duration) : ''} · ${day}`;
+  } else if (kind === 'video') {
+    thumb = `${it.thumb ? `<img class="th" src="${blobUrl(it.thumb)}" alt="">` : ''}<span class="play">${svg('play')}</span>${it.duration ? `<span class="dur">${fmtDur(it.duration)}</span>` : ''}`;
+    title = note || 'Βίντεο';
+    meta = `Βίντεο${it.duration ? ' · ' + fmtDur(it.duration) : ''} · ${day}`;
+  } else {
+    kind = 'photo';
+    thumb = it.thumb ? `<img class="th" src="${blobUrl(it.thumb)}" alt="">` : svg('photo');
+    title = note || 'Φωτογραφία';
+    meta = `Φωτό · ${day}`;
+  }
+  return `<div class="tile ${kind}" data-id="${it.id}" role="button" tabindex="0">
+    <div class="thumbbox">${thumb}${note && kind !== 'link' ? `<span class="has-note">${svg('note')}</span>` : ''}</div>
+    <div class="cap"><span class="t ${note || kind === 'link' ? '' : 'dim'}">${esc(title)}</span><span class="m">${esc(meta)}</span></div></div>`;
+}
+
+/** Πάτημα & παρατεταμένο πάτημα στις κάρτες. */
 function onTiles(grid, tap, longTap) {
   let timer = null, fired = false, sx = 0, sy = 0;
   grid.addEventListener('touchstart', e => {
     const t = e.target.closest('.tile'); if (!t) return;
     fired = false; sx = e.touches[0].clientX; sy = e.touches[0].clientY;
-    timer = setTimeout(() => { fired = true; if (navigator.vibrate) navigator.vibrate(15); longTap(+t.dataset.id); }, 480);
+    timer = setTimeout(() => { fired = true; t.classList.add('held'); setTimeout(() => t.classList.remove('held'), 300); if (navigator.vibrate) navigator.vibrate(15); longTap(+t.dataset.id); }, 480);
   }, { passive: true });
   grid.addEventListener('touchmove', e => {
     if (Math.hypot(e.touches[0].clientX - sx, e.touches[0].clientY - sy) > 10) clearTimeout(timer);
   }, { passive: true });
   grid.addEventListener('touchend', () => clearTimeout(timer));
+  grid.addEventListener('touchcancel', () => clearTimeout(timer));
   grid.addEventListener('contextmenu', e => { const t = e.target.closest('.tile'); if (t) { e.preventDefault(); fired = true; longTap(+t.dataset.id); } });
   grid.addEventListener('click', e => {
     const t = e.target.closest('.tile'); if (!t) return;
@@ -604,43 +866,43 @@ function onTiles(grid, tap, longTap) {
 function tileMenu(it, brand) {
   if (it.type === 'link') {
     return sheet(it.title || it.url, [
-      { label: '▶  Άνοιγμα', fn: () => window.open(it.url, '_blank') },
-      { label: '📤  Κοινοποίηση συνδέσμου', fn: () => shareData({ text: it.url, title: it.title || '' }) },
-      { label: '📋  Αντιγραφή συνδέσμου', fn: () => copyText(it.url) },
-      { label: '✏️  Αλλαγή τίτλου', fn: () => dialog({ title: 'Τίτλος βίντεο', fields: [{ id: 't', value: it.title || '' }], buttons: [cancelBtn, { label: 'Αποθήκευση', fn: async v => { it.title = v.t.trim(); await DB.put('items', it); render(); } }] }) },
-      { label: '🗑  Διαγραφή', danger: true, fn: () => confirmBox('Διαγραφή βίντεο;', 'Διαγραφή', async () => { await deleteItem(it.id); render(); }) },
+      { icon: 'open', label: 'Άνοιγμα', fn: () => window.open(it.url, '_blank') },
+      { icon: 'share', label: 'Κοινοποίηση συνδέσμου', fn: () => shareData({ text: it.url, title: it.title || '' }) },
+      { icon: 'copy', label: 'Αντιγραφή συνδέσμου', fn: () => copyText(it.url) },
+      { icon: 'edit', label: 'Αλλαγή τίτλου', fn: () => dialog({ title: 'Τίτλος βίντεο', fields: [{ id: 't', value: it.title || '' }], buttons: [cancelBtn, { label: 'Αποθήκευση', fn: async v => { it.title = v.t.trim(); await DB.put('items', it); render(); } }] }) },
+      { icon: 'trash', label: 'Διαγραφή', danger: true, fn: () => confirmBox('Διαγραφή συνδέσμου;', 'Διαγραφή', async () => { await deleteItem(it.id); render(); }) },
     ]);
   }
   const what = it.type === 'photo' ? 'φωτογραφίας' : it.type === 'video' ? 'βίντεο' : 'φωνητικής σημείωσης';
-  let head = '📅  ' + fmtDate(it.date || it.created);
-  if (it.type !== 'photo' && it.duration) head += '   ⏱ ' + fmtDur(it.duration);
-  if (it.note) head += '\n\n📝  ' + it.note;
+  let head = fmtDate(it.date || it.created);
+  if (it.type !== 'photo' && it.duration) head += ' · ' + fmtDur(it.duration);
+  if (it.note) head += '\n\n' + it.note;
   const opts = [
-    { label: it.note ? '📝  Αλλαγή σημείωσης' : '📝  Πρόσθεσε σημείωση', fn: () => editNote(it, render) },
-    { label: '📅  Αλλαγή ημερομηνίας', fn: () => editDate(it, render) },
+    { icon: 'edit', label: it.note ? 'Αλλαγή σημείωσης' : 'Πρόσθεσε σημείωση', fn: () => editNote(it, render) },
+    { icon: 'calendar', label: 'Αλλαγή ημερομηνίας', fn: () => editDate(it, render) },
   ];
   if (it.type === 'photo') {
-    opts.push({ label: '🔍  Ανάγνωση κειμένου (PIN, VIN…)', fn: () => runOcr(it, render) });
-    opts.push({ label: '🏷  Ορισμός ως λογότυπο', fn: async () => { await setLogo(brand.id, await DB.get('files', it.id)); toast('Ορίστηκε ως λογότυπο ✔'); render(); } });
+    opts.push({ icon: 'text', label: 'Ανάγνωση κειμένου (PIN, VIN…)', fn: () => runOcr(it, render) });
+    opts.push({ icon: 'tag', label: 'Ορισμός ως λογότυπο', fn: async () => { await setLogo(brand.id, await DB.get('files', it.id)); toast('Ορίστηκε ως λογότυπο'); render(); } });
   }
-  opts.push({ label: '📤  Κοινοποίηση', fn: () => shareItem(it) });
-  opts.push({ label: `🗑  Διαγραφή ${what}`, danger: true, fn: () => confirmBox(`Διαγραφή ${what};`, 'Διαγραφή', async () => { await deleteItem(it.id); render(); }) });
+  opts.push({ icon: 'share', label: 'Κοινοποίηση', fn: () => shareItem(it) });
+  opts.push({ icon: 'trash', label: `Διαγραφή ${what}`, danger: true, fn: () => confirmBox(`Διαγραφή ${what};`, 'Διαγραφή', async () => { await deleteItem(it.id); render(); }) });
   sheet(head, opts);
 }
 
 /* --- σημειώσεις & ημερομηνίες --- */
 function editBrandNotes(b) {
   dialog({
-    title: `📝 Σημειώσεις για ${b.name}`, msg: 'Ισχύουν για όλη τη μάρκα. Για μία μόνο φωτογραφία, κράτα την πατημένη.',
+    title: `Σημειώσεις για ${b.name}`, msg: 'Ισχύουν για όλη τη μάρκα. Για μία μόνο φωτογραφία, κράτα την πατημένη.',
     fields: [{ id: 'n', type: 'textarea', value: b.notes || '', placeholder: 'π.χ. Τσιπ ID48, λάμα SIP22, OBD με …' }],
-    buttons: [cancelBtn, { label: 'Αποθήκευση', fn: async v => { b.notes = v.n.trim(); await DB.put('brands', b); toast('Αποθηκεύτηκε ✔'); render(); } }]
+    buttons: [cancelBtn, { label: 'Αποθήκευση', fn: async v => { b.notes = v.n.trim(); await DB.put('brands', b); toast('Αποθηκεύτηκε'); render(); } }]
   });
 }
 function editNote(it, after) {
   const btns = [cancelBtn];
   if (it.note) btns.push({ label: 'Διαγραφή', fn: async () => { it.note = ''; await DB.put('items', it); after && after(); } });
-  btns.push({ label: 'Αποθήκευση', fn: async v => { it.note = v.n.trim(); await DB.put('items', it); toast('Αποθηκεύτηκε ✔'); after && after(); } });
-  dialog({ title: '📝 Σημείωση', fields: [{ id: 'n', type: 'textarea', value: it.note || '', placeholder: 'π.χ. PIN 4821 – Toyota Yaris ΑΒΓ-1234' }], buttons: btns });
+  btns.push({ label: 'Αποθήκευση', fn: async v => { it.note = v.n.trim(); await DB.put('items', it); toast('Αποθηκεύτηκε'); after && after(); } });
+  dialog({ title: 'Σημείωση', fields: [{ id: 'n', type: 'textarea', value: it.note || '', placeholder: 'π.χ. PIN 4821 – Toyota Yaris ΑΒΓ-1234' }], buttons: btns });
 }
 function toLocalInput(ms) {
   const d = new Date(ms); d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
@@ -648,7 +910,7 @@ function toLocalInput(ms) {
 }
 function editDate(it, after) {
   dialog({
-    title: '📅 Ημερομηνία', msg: 'Μπαίνει αυτόματα. Άλλαξέ την μόνο αν χρειάζεται.',
+    title: 'Ημερομηνία', msg: 'Μπαίνει αυτόματα. Άλλαξέ την μόνο αν χρειάζεται.',
     fields: [{ id: 'd', type: 'datetime-local', value: toLocalInput(it.date || it.created), noFocus: true }],
     buttons: [cancelBtn, {
       label: 'Αποθήκευση', fn: async v => {
@@ -671,11 +933,11 @@ function renameBrand(b) {
 function logoMenu(id) {
   DB.get('brands', id).then(b => {
     const opts = [
-      { label: '🌐  Αυτόματα από το ίντερνετ', fn: async () => { toast(`Αναζήτηση λογότυπου για «${b.name}»…`); const ok = await fetchLogoFor(b); toast(ok ? 'Βρέθηκε λογότυπο ✔' : 'Δεν βρέθηκε. Δοκίμασε από τη συλλογή.', 3000); render(); } },
-      { label: '🖼  Από τη συλλογή', fn: async () => { const f = await pickFiles('image/*'); if (f[0]) { await setLogo(id, f[0]); render(); } } },
-      { label: '📷  Με την κάμερα', fn: async () => { const f = await pickFiles('image/*', { capture: 'environment' }); if (f[0]) { await setLogo(id, f[0]); render(); } } },
+      { icon: 'globe', label: 'Αυτόματα από το ίντερνετ', fn: async () => { toast(`Αναζήτηση λογότυπου για «${b.name}»…`); const ok = await fetchLogoFor(b); toast(ok ? 'Βρέθηκε λογότυπο' : 'Δεν βρέθηκε. Δοκίμασε από τη συλλογή.', 3000); render(); } },
+      { icon: 'gallery', label: 'Από τη συλλογή', fn: async () => { const f = await pickFiles('image/*'); if (f[0]) { await setLogo(id, f[0]); render(); } } },
+      { icon: 'camera', label: 'Με την κάμερα', fn: async () => { const f = await pickFiles('image/*', { capture: 'environment' }); if (f[0]) { await setLogo(id, f[0]); render(); } } },
     ];
-    if (b.logo) opts.push({ label: '✖  Αφαίρεση λογότυπου', danger: true, fn: async () => { b.logo = null; b.color = null; await DB.put('brands', b); render(); } });
+    if (b.logo) opts.push({ icon: 'remove', label: 'Αφαίρεση λογότυπου', danger: true, fn: async () => { b.logo = null; b.color = null; await DB.put('brands', b); render(); } });
     sheet('Λογότυπο μάρκας', opts);
   });
 }
@@ -690,16 +952,16 @@ async function addMedia(brandId, accept, opts) {
     try { await addFile(brandId, f); } catch (e) { fails++; }
   }
   if (fails) toast(`${fails} αρχεία δεν μπόρεσαν να προστεθούν`, 3000);
-  else toast(files.length > 1 ? 'Προστέθηκαν ✔' : 'Αποθηκεύτηκε ✔');
+  else toast(files.length > 1 ? 'Προστέθηκαν' : 'Αποθηκεύτηκε');
   render();
 }
 
-async function addLinkDialog(brandId) {
-  let clip = '';
-  try { clip = (await navigator.clipboard.readText()) || ''; } catch (e) { }
+async function addLinkDialog(brandId, given) {
+  let clip = given || '';
+  if (!clip) try { clip = (await navigator.clipboard.readText()) || ''; } catch (e) { }
   const m = clip.match(/https?:\/\/\S+/);
   dialog({
-    title: 'Προσθήκη βίντεο', msg: 'Στο YouTube πάτα «Κοινοποίηση → Αντιγραφή συνδέσμου» και μετά έλα εδώ.',
+    title: 'Νέος σύνδεσμος', msg: 'Στο YouTube πάτα «Κοινοποίηση → Αντιγραφή συνδέσμου» και μετά έλα εδώ.',
     fields: [{ id: 'u', type: 'url', value: m ? m[0] : '', placeholder: 'Σύνδεσμος (https://youtu.be/…)' }, { id: 't', placeholder: 'Τίτλος (προαιρετικά)' }],
     buttons: [cancelBtn, {
       label: 'Αποθήκευση', fn: async v => {
@@ -707,7 +969,7 @@ async function addLinkDialog(brandId) {
         if (!u && v.u.trim() && !/\s/.test(v.u.trim())) u = 'https://' + v.u.trim();
         if (!u) return toast('Δεν βρέθηκε σύνδεσμος');
         await DB.put('items', { brandId, type: 'link', url: u, title: v.t.trim(), note: '', created: Date.now(), date: Date.now() });
-        toast('Το βίντεο αποθηκεύτηκε ✔');
+        toast('Ο σύνδεσμος αποθηκεύτηκε');
         render();
       }
     }]
@@ -720,7 +982,7 @@ async function recordVoice(brandId) {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   } catch (e) {
-    return dialog({ title: '🎤 Χρειάζεται μικρόφωνο', msg: 'Επίτρεψε το μικρόφωνο για την εφαρμογή (Ρυθμίσεις → Safari → Μικρόφωνο) και δοκίμασε ξανά.', buttons: [{ label: 'OK' }] });
+    return dialog({ title: 'Χρειάζεται μικρόφωνο', msg: 'Επίτρεψε το μικρόφωνο για την εφαρμογή (Ρυθμίσεις → Safari → Μικρόφωνο) και δοκίμασε ξανά.', buttons: [{ label: 'OK' }] });
   }
   const mime = ['audio/mp4', 'audio/aac', 'audio/webm;codecs=opus', 'audio/webm'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
   let rec;
@@ -742,17 +1004,17 @@ async function recordVoice(brandId) {
     const ext = type.includes('webm') ? 'webm' : 'm4a';
     const file = new File([blob], `voice-${Date.now()}.${ext}`, { type });
     await addFile(brandId, file, { kind: 'audio', duration: Date.now() - start });
-    toast('Η φωνητική σημείωση αποθηκεύτηκε ✔');
+    toast('Η φωνητική σημείωση αποθηκεύτηκε');
     render();
   };
   rec.start(250);
   dialog({
-    title: '🎤 Φωνητική σημείωση',
+    title: 'Φωνητική σημείωση',
     html: `<div class="rec"><div class="ring"><div class="p"></div><div class="m">${svg('mic')}</div></div>
-      <div class="timer" id="recT">0:00</div><div class="red">● Εγγραφή… μίλα κανονικά</div></div>`,
+      <div class="timer" id="recT">0:00</div><div class="red"><span class="recdot"></span>Εγγραφή… μίλα κανονικά</div></div>`,
     buttons: [
       { label: 'Ακύρωση', cls: 'left', fn: () => { save = false; rec.stop(); } },
-      { label: '■  Τέλος & αποθήκευση', fn: () => { save = true; rec.stop(); } },
+      { label: 'Τέλος & αποθήκευση', fn: () => { save = true; rec.stop(); } },
     ]
   });
   const tick = setInterval(() => { const t = $('#recT'); if (t) t.textContent = fmtDur(Date.now() - start); }, 250);
@@ -767,7 +1029,7 @@ function openItem(it, list) {
 }
 
 function infoPanelHtml() {
-  return `<div class="info-panel" id="infoPanel"><div class="top"><div class="accent-bar"></div><div class="label">ΣΗΜΕΙΩΣΗ</div>
+  return `<div class="info-panel" id="infoPanel"><div class="top"><div class="label">Σημείωση</div>
     <button class="date-chip" id="dateChip"></button></div>
     <div class="note-box" id="noteBox"></div>
     <div class="small-hint">Πάτα τη σημείωση ή την ημερομηνία για αλλαγή</div></div>`;
@@ -775,8 +1037,8 @@ function infoPanelHtml() {
 function fillInfo(it) {
   const nb = $('#noteBox');
   if (it.note) { nb.textContent = it.note; nb.classList.remove('placeholder'); }
-  else { nb.textContent = '＋  Πρόσθεσε σημείωση (π.χ. PIN, όχημα)'; nb.classList.add('placeholder'); }
-  $('#dateChip').textContent = '📅  ' + fmtDate(it.date || it.created);
+  else { nb.textContent = 'Πρόσθεσε σημείωση (π.χ. PIN, όχημα)'; nb.classList.add('placeholder'); }
+  $('#dateChip').innerHTML = svg('calendar') + '<span>' + esc(fmtDate(it.date || it.created)) + '</span>';
 }
 
 function closeViewer() {
@@ -791,7 +1053,7 @@ async function openPhotoViewer(start, photos) {
   host.className = 'viewer';
   host.innerHTML = `<div class="stage" id="stage">
       <img class="full" id="full" alt="">
-      <div class="vbar" id="vbar"><button class="icon-btn" id="vBack">${svg('back')}</button><div class="title" id="vCount"></div>
+      <div class="vbar" id="vbar"><button class="icon-btn" id="vBack" aria-label="Πίσω">${svg('back')}</button><div class="title" id="vCount"></div>
         <button class="icon-btn" id="vOcr">${svg('text')}</button><button class="icon-btn" id="vShare">${svg('share')}</button><button class="icon-btn" id="vMore">${svg('more')}</button></div>
       <div class="hint-chip" id="hintChip">${photos.length > 1 ? 'Ζουμ με 2 δάχτυλα · σύρε για την επόμενη' : 'Ζουμ με 2 δάχτυλα ή διπλό πάτημα'}</div>
     </div>${infoPanelHtml()}`;
@@ -899,8 +1161,8 @@ async function openPhotoViewer(start, photos) {
   $('#vOcr').onclick = () => runOcr(cur(), () => fillInfo(cur()));
   $('#vShare').onclick = () => shareItem(cur());
   $('#vMore').onclick = () => sheet(null, [
-    { label: '🏷  Ορισμός ως λογότυπο', fn: async () => { await setLogo(cur().brandId, await DB.get('files', cur().id)); toast('Ορίστηκε ως λογότυπο ✔'); } },
-    { label: '🗑  Διαγραφή', danger: true, fn: () => confirmBox('Διαγραφή αυτής της φωτογραφίας;', 'Διαγραφή', async () => {
+    { icon: 'tag', label: 'Ορισμός ως λογότυπο', fn: async () => { await setLogo(cur().brandId, await DB.get('files', cur().id)); toast('Ορίστηκε ως λογότυπο'); } },
+    { icon: 'trash', label: 'Διαγραφή', danger: true, fn: () => confirmBox('Διαγραφή αυτής της φωτογραφίας;', 'Διαγραφή', async () => {
         await deleteItem(cur().id);
         photos.splice(idx, 1);
         if (!photos.length) return history.back();
@@ -924,7 +1186,7 @@ async function openMediaViewer(it) {
         <div class="ttl">Φωνητική σημείωση</div><input type="range" id="seek" min="0" max="1000" value="0"><div class="time" id="time">0:00</div>
         <audio id="media" src="${url}" preload="auto" playsinline></audio></div>`
       : `<video id="media" src="${url}" controls playsinline autoplay></video>`}
-      <div class="vbar"><button class="icon-btn" id="mBack">${svg('back')}</button><div class="title">${isAudio ? '🎤 Φωνητική σημείωση' : '🎬 Βίντεο'}</div>
+      <div class="vbar"><button class="icon-btn" id="mBack" aria-label="Πίσω">${svg('back')}</button><div class="title">${isAudio ? 'Φωνητική σημείωση' : 'Βίντεο'}</div>
         <button class="icon-btn" id="mShare">${svg('share')}</button><button class="icon-btn" id="mMore">${svg('more')}</button></div>
     </div>${infoPanelHtml()}`;
   document.body.appendChild(host);
@@ -938,7 +1200,7 @@ async function openMediaViewer(it) {
   $('#dateChip').onclick = () => editDate(it, () => fillInfo(it));
   $('#mShare').onclick = () => shareItem(it);
   $('#mMore').onclick = () => sheet(null, [
-    { label: '🗑  Διαγραφή', danger: true, fn: () => confirmBox(isAudio ? 'Διαγραφή φωνητικής σημείωσης;' : 'Διαγραφή βίντεο;', 'Διαγραφή', async () => { await deleteItem(it.id); history.back(); }) },
+    { icon: 'trash', label: 'Διαγραφή', danger: true, fn: () => confirmBox(isAudio ? 'Διαγραφή φωνητικής σημείωσης;' : 'Διαγραφή βίντεο;', 'Διαγραφή', async () => { await deleteItem(it.id); history.back(); }) },
   ]);
 
   if (isAudio) {
@@ -970,7 +1232,7 @@ async function shareData(data) {
   return false;
 }
 function copyText(t) {
-  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Αντιγράφηκε ✔')).catch(() => toast('Δεν αντιγράφηκε'));
+  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Αντιγράφηκε')).catch(() => toast('Δεν αντιγράφηκε'));
 }
 function fileFor(it, blob) {
   const ext = (blob.type.split('/')[1] || 'bin').replace('jpeg', 'jpg').replace('quicktime', 'mov').split(';')[0];
@@ -996,7 +1258,7 @@ async function shareBrand(b, list) {
   if (files.length && navigator.canShare && navigator.canShare({ files })) {
     // νέο πάτημα, γιατί το iOS ζητάει η κοινοποίηση να γίνεται αμέσως μετά από άγγιγμα
     return dialog({
-      title: `📤 Κοινοποίηση «${b.name}»`, msg: `${files.length} αρχεία μαζί με τις σημειώσεις.`,
+      title: `Κοινοποίηση «${b.name}»`, msg: `${files.length} αρχεία μαζί με τις σημειώσεις.`,
       buttons: [cancelBtn, { label: 'Κοινοποίηση', fn: () => shareData({ files, text, title: b.name }) }]
     });
   }
@@ -1008,7 +1270,7 @@ function loadScript(src) {
   return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('load')); document.head.appendChild(s); });
 }
 async function runOcr(it, after) {
-  dialog({ title: '🔍 Ανάγνωση κειμένου…', html: `<div class="msg" id="ocrMsg">Προετοιμασία… (την πρώτη φορά χρειάζεται ίντερνετ)</div><div class="progress"><div id="ocrBar"></div></div>`, buttons: [] });
+  dialog({ title: 'Ανάγνωση κειμένου…', html: `<div class="msg" id="ocrMsg">Προετοιμασία… (την πρώτη φορά χρειάζεται ίντερνετ)</div><div class="progress"><div id="ocrBar"></div></div>`, buttons: [] });
   try {
     if (!window.Tesseract) await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
     const blob = await DB.get('files', it.id);
@@ -1021,14 +1283,14 @@ async function runOcr(it, after) {
       }
     });
     const text = (data.text || '').trim();
-    if (!text) return dialog({ title: '🔍 Δεν βρέθηκε κείμενο', msg: 'Δοκίμασε φωτογραφία πιο κοντά, με καλό φως και χωρίς αντανάκλαση.', buttons: [{ label: 'OK' }] });
+    if (!text) return dialog({ title: 'Δεν βρέθηκε κείμενο', msg: 'Δοκίμασε φωτογραφία πιο κοντά, με καλό φως και χωρίς αντανάκλαση.', buttons: [{ label: 'OK' }] });
     dialog({
-      title: '🔍 Κείμενο που βρέθηκε', msg: 'Μπορείς να το διορθώσεις ή να κρατήσεις μόνο ό,τι θέλεις.',
+      title: 'Κείμενο που βρέθηκε', msg: 'Μπορείς να το διορθώσεις ή να κρατήσεις μόνο ό,τι θέλεις.',
       fields: [{ id: 't', type: 'textarea', value: text, cls: 'mono', noFocus: true }],
       buttons: [
         { label: 'Κοινοποίηση', cls: 'left', fn: v => shareData({ text: v.t.trim() }) },
         { label: 'Αντιγραφή', fn: v => copyText(v.t.trim()) },
-        { label: 'Στη σημείωση', fn: async v => { it.note = it.note ? it.note + '\n' + v.t.trim() : v.t.trim(); await DB.put('items', it); toast('Προστέθηκε στη σημείωση ✔'); after && after(); } },
+        { label: 'Στη σημείωση', fn: async v => { it.note = it.note ? it.note + '\n' + v.t.trim() : v.t.trim(); await DB.put('items', it); toast('Προστέθηκε στη σημείωση'); after && after(); } },
       ]
     });
   } catch (e) {
@@ -1090,7 +1352,7 @@ async function fetchLogos(silent) {
   if (ok > 0 || !missing.length) localStorage.setItem('autoLogosDone', '1');
   if (!missing.length) { if (!silent) toast('Όλες οι μάρκες έχουν ήδη λογότυπο'); }
   else if (!ok) { if (!silent) toast('Δεν βρέθηκαν λογότυπα. Είσαι συνδεδεμένος στο ίντερνετ;', 3500); }
-  else toast(`Βρέθηκαν ${ok} από ${missing.length} λογότυπα ✔`, 3000);
+  else toast(`Βρέθηκαν ${ok} από ${missing.length} λογότυπα`, 3000);
   if (route.view === 'home' && !$('.viewer')) render();
 }
 
@@ -1395,14 +1657,25 @@ async function parallel(list, k, fn) {
   if (err) throw err;
 }
 
+/* Η ένδειξη «Συγχρονισμένο» ενημερώνεται γύρω από κάθε συγχρονισμό (η λογική του μένει ίδια). */
+{
+  const run = Sync.now;
+  Sync.now = function (...a) {
+    if (!Sync.running) syncStarted = Date.now();
+    const p = run.apply(Sync, a);
+    paintSync(); setTimeout(paintSync, 700);
+    return p.finally(paintSync);
+  };
+}
+
 function syncDialog() {
   if (!Sync.configured()) return dialog({ title: 'Συγχρονισμός', msg: 'Ο χώρος στο cloud δεν έχει ρυθμιστεί ακόμα σε αυτή την έκδοση.', buttons: [{ label: 'OK' }] });
   if (Sync.loggedIn()) {
     const t = Sync.s.lastOk;
     const last = t ? new Date(t).toLocaleString('el-GR') : 'ποτέ';
     return dialog({
-      title: '☁ Συγχρονισμός',
-      msg: `Λογαριασμός: ${Sync.email()}\nΤελευταίος συγχρονισμός: ${last}\n\nΌ,τι προσθέτεις ή σβήνεις εδώ εμφανίζεται αυτόματα και στο Android (και αντίστροφα), όταν υπάρχει ίντερνετ.` + (Sync.lastError ? '\n\n⚠ ' + Sync.lastError : ''),
+      title: 'Συγχρονισμός',
+      msg: `Λογαριασμός: ${Sync.email()}\nΤελευταίος συγχρονισμός: ${last}\n\nΌ,τι προσθέτεις ή σβήνεις εδώ εμφανίζεται αυτόματα και στο Android (και αντίστροφα), όταν υπάρχει ίντερνετ.` + (Sync.lastError ? '\n\n' + Sync.lastError : ''),
       buttons: [
         { label: 'Αποσύνδεση', cls: 'left', fn: () => { Sync.logout(); toast('Αποσυνδέθηκες (τα αρχεία μένουν στο κινητό)', 3000); } },
         { label: 'Κλείσιμο' },
@@ -1411,7 +1684,7 @@ function syncDialog() {
     });
   }
   dialog({
-    title: '☁ Συγχρονισμός',
+    title: 'Συγχρονισμός',
     msg: 'Βάλε το ίδιο email και κωδικό και στα δύο κινητά (Android και iPhone). Την πρώτη φορά πάτα «Νέος λογαριασμός», στο άλλο κινητό «Σύνδεση».',
     fields: [{ id: 'e', type: 'email', placeholder: 'email' }, { id: 'p', type: 'password', placeholder: 'κωδικός (τουλάχιστον 6)' }],
     buttons: [cancelBtn,
@@ -1425,7 +1698,7 @@ async function doLogin(v, signup) {
   try {
     await Sync.login(v.e, v.p, signup);
     closeOverlay();
-    toast('Συνδέθηκες ✔ Συγχρονισμός… (την πρώτη φορά ανεβαίνουν όλα, θέλει λίγη ώρα)', 20000);
+    toast('Συνδέθηκες. Συγχρονισμός… (την πρώτη φορά ανεβαίνουν όλα, θέλει λίγη ώρα)', 20000);
     const m = await Sync.now(true);
     if (m) toast(m, 3000);
   } catch (e) { toast(e.message || String(e), 4000); }
@@ -1456,8 +1729,8 @@ async function exportBackup() {
     let ok = false;
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       dialog({
-        title: '💾 Το αντίγραφο είναι έτοιμο', msg: `${(blob.size / 1048576).toFixed(1)} MB. Στο επόμενο βήμα διάλεξε «Αποθήκευση σε Αρχεία» (iCloud Drive) ή Google Drive.`,
-        buttons: [cancelBtn, { label: 'Αποθήκευση', fn: async () => { if (await shareData({ files: [file] })) { localStorage.setItem('lastBackup', String(Date.now())); toast('Το αντίγραφο ασφαλείας αποθηκεύτηκε ✔'); render(); } } }]
+        title: 'Το αντίγραφο είναι έτοιμο', msg: `${(blob.size / 1048576).toFixed(1)} MB. Στο επόμενο βήμα διάλεξε «Αποθήκευση σε Αρχεία» (iCloud Drive) ή Google Drive.`,
+        buttons: [cancelBtn, { label: 'Αποθήκευση', fn: async () => { if (await shareData({ files: [file] })) { localStorage.setItem('lastBackup', String(Date.now())); toast('Το αντίγραφο ασφαλείας αποθηκεύτηκε'); render(); } } }]
       });
       return;
     }
@@ -1465,7 +1738,7 @@ async function exportBackup() {
     a.href = URL.createObjectURL(blob); a.download = name; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     ok = true;
-    if (ok) { localStorage.setItem('lastBackup', String(Date.now())); toast('Το αντίγραφο ασφαλείας κατέβηκε ✔'); render(); }
+    if (ok) { localStorage.setItem('lastBackup', String(Date.now())); toast('Το αντίγραφο ασφαλείας κατέβηκε'); render(); }
   } catch (e) {
     toast('Σφάλμα: ' + (e.message || e), 4000);
   }
@@ -1498,7 +1771,7 @@ function importBackup() {
         }
       }
       localStorage.setItem('seeded', '1');
-      toast('Η επαναφορά ολοκληρώθηκε ✔', 3000);
+      toast('Η επαναφορά ολοκληρώθηκε', 3000);
       go({ view: 'home' });
     } catch (e) {
       toast('Σφάλμα: ' + (e.message || e), 5000);
@@ -1524,17 +1797,17 @@ function showLock() {
   const hasFace = !!localStorage.getItem('lockCred');
   const el = document.createElement('div');
   el.className = 'lock';
-  el.innerHTML = `<div class="big">${svg('lock')}</div><div class="sub">Το αρχείο μου</div><h1>IMMOBILIZER</h1>
+  el.innerHTML = `<div class="big">${svg('lock')}</div><h1>Immobilizer</h1><div class="sub">Βάλε τον κωδικό σου</div>
     <div class="dots" id="dots"><span></span><span></span><span></span><span></span></div>
     <div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-k="${n}">${n}</button>`).join('')}
-      <button class="ghost" data-k="face">${hasFace ? 'Face ID' : ''}</button><button data-k="0">0</button><button class="ghost" data-k="del">⌫</button></div>
-    ${hasFace ? '<button class="faceid" id="faceBtn">🙂  Ξεκλείδωμα με Face ID</button>' : ''}`;
+      <button class="ghost" data-k="face" aria-label="Face ID">${hasFace ? svg('face') : ''}</button><button data-k="0">0</button><button class="ghost" data-k="del" aria-label="Διαγραφή ψηφίου">${svg('del')}</button></div>
+    ${hasFace ? `<button class="faceid" id="faceBtn">${svg('face')}<span>Ξεκλείδωμα με Face ID</span></button>` : ''}`;
   document.body.appendChild(el);
   let pin = '';
   const dots = $('#dots', el);
   const paint = () => [...dots.children].forEach((d, i) => d.classList.toggle('on', i < pin.length));
   el.querySelector('.keypad').onclick = async e => {
-    const k = e.target.dataset.k; if (!k) return;
+    const kb = e.target.closest('[data-k]'); const k = kb && kb.dataset.k; if (!k) return;
     if (k === 'face') return hasFace && faceUnlock(el);
     if (k === 'del') pin = pin.slice(0, -1);
     else if (pin.length < 4) pin += k;
@@ -1556,17 +1829,17 @@ async function faceUnlock(el) {
 
 function lockSettings() {
   if (lockOn()) {
-    return sheet('🔒 Κλείδωμα ενεργό', [
-      { label: localStorage.getItem('lockCred') ? '🙂  Face ID: Ενεργό (απενεργοποίηση)' : '🙂  Ενεργοποίηση Face ID', fn: () => localStorage.getItem('lockCred') ? (localStorage.removeItem('lockCred'), toast('Face ID απενεργοποιήθηκε')) : setupFace() },
-      { label: '🔢  Αλλαγή κωδικού', fn: () => setPin() },
-      { label: '🔓  Απενεργοποίηση κλειδώματος', danger: true, fn: () => dialog({ title: 'Βάλε τον κωδικό σου', fields: [{ id: 'p', type: 'password', inputmode: 'numeric', maxlength: 4 }], buttons: [cancelBtn, { label: 'Απενεργοποίηση', fn: async v => { if (await sha('immo:' + v.p) !== localStorage.getItem('lockPin')) return toast('Λάθος κωδικός'); localStorage.removeItem('lockPin'); localStorage.removeItem('lockCred'); toast('Το κλείδωμα απενεργοποιήθηκε'); } }] }) },
+    return sheet('Κλείδωμα ενεργό', [
+      { icon: 'face', label: localStorage.getItem('lockCred') ? 'Face ID: Ενεργό (απενεργοποίηση)' : 'Ενεργοποίηση Face ID', fn: () => localStorage.getItem('lockCred') ? (localStorage.removeItem('lockCred'), toast('Face ID απενεργοποιήθηκε')) : setupFace() },
+      { icon: 'hash', label: 'Αλλαγή κωδικού', fn: () => setPin() },
+      { icon: 'unlock', label: 'Απενεργοποίηση κλειδώματος', danger: true, fn: () => dialog({ title: 'Βάλε τον κωδικό σου', fields: [{ id: 'p', type: 'password', inputmode: 'numeric', maxlength: 4 }], buttons: [cancelBtn, { label: 'Απενεργοποίηση', fn: async v => { if (await sha('immo:' + v.p) !== localStorage.getItem('lockPin')) return toast('Λάθος κωδικός'); localStorage.removeItem('lockPin'); localStorage.removeItem('lockCred'); toast('Το κλείδωμα απενεργοποιήθηκε'); } }] }) },
     ]);
   }
   setPin();
 }
 function setPin() {
   dialog({
-    title: '🔒 Κωδικός κλειδώματος', msg: 'Διάλεξε 4 ψηφία. Θα ζητείται όταν ανοίγεις την εφαρμογή.',
+    title: 'Κωδικός κλειδώματος', msg: 'Διάλεξε 4 ψηφία. Θα ζητείται όταν ανοίγεις την εφαρμογή.',
     fields: [{ id: 'a', type: 'password', inputmode: 'numeric', maxlength: 4, placeholder: 'Κωδικός (4 ψηφία)' }, { id: 'b', type: 'password', inputmode: 'numeric', maxlength: 4, placeholder: 'Ξανά τον κωδικό' }],
     buttons: [cancelBtn, {
       label: 'Αποθήκευση', fn: async v => {
@@ -1575,8 +1848,8 @@ function setPin() {
         localStorage.setItem('lockPin', await sha('immo:' + v.a));
         unlocked = true;
         if (window.PublicKeyCredential && !localStorage.getItem('lockCred')) {
-          dialog({ title: '🙂 Και Face ID;', msg: 'Θες να ξεκλειδώνει και με Face ID / Touch ID; Ο κωδικός θα δουλεύει πάντα.', buttons: [{ label: 'Όχι', cls: 'left', fn: () => toast('Κλείδωμα ενεργό ✔') }, { label: 'Ναι', fn: setupFace }] });
-        } else toast('Κλείδωμα ενεργό ✔');
+          dialog({ title: 'Και Face ID;', msg: 'Θες να ξεκλειδώνει και με Face ID / Touch ID; Ο κωδικός θα δουλεύει πάντα.', buttons: [{ label: 'Όχι', cls: 'left', fn: () => toast('Κλείδωμα ενεργό') }, { label: 'Ναι', fn: setupFace }] });
+        } else toast('Κλείδωμα ενεργό');
       }
     }]
   });
@@ -1593,7 +1866,7 @@ async function setupFace() {
       }
     });
     localStorage.setItem('lockCred', b64(cred.rawId));
-    toast('Face ID ενεργό ✔');
+    toast('Face ID ενεργό');
   } catch (e) {
     toast('Το Face ID δεν ενεργοποιήθηκε. Ο κωδικός δουλεύει κανονικά.', 3500);
   }
@@ -1612,8 +1885,8 @@ const inAppBrowser = () => /FBAN|FBAV|FB_IAB|FBIOS|Messenger|Instagram|Line\/|Wh
 const isStandalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 function showInstallHelp() {
   dialog({
-    title: '📱 Στην αρχική οθόνη',
-    msg: '1. Άνοιξε αυτή τη σελίδα στο Safari.\n2. Πάτα το κουμπί Κοινοποίηση (τετράγωνο με βελάκι ⬆).\n3. Διάλεξε «Προσθήκη στην οθόνη Αφετηρίας».\n4. Πάτα «Προσθήκη».\n\nΜετά άνοιγε την εφαρμογή ΜΟΝΟ από το εικονίδιο «Immobilizer». Τα δεδομένα της είναι ξεχωριστά από το Safari.',
+    title: 'Στην αρχική οθόνη',
+    msg: '1. Άνοιξε αυτή τη σελίδα στο Safari.\n2. Πάτα το κουμπί Κοινοποίηση (τετράγωνο με βελάκι προς τα πάνω).\n3. Διάλεξε «Προσθήκη στην οθόνη Αφετηρίας».\n4. Πάτα «Προσθήκη».\n\nΜετά άνοιγε την εφαρμογή ΜΟΝΟ από το εικονίδιο «Immobilizer». Τα δεδομένα της είναι ξεχωριστά από το Safari.',
     buttons: [{ label: 'Κατάλαβα' }]
   });
 }
@@ -1635,5 +1908,6 @@ function showInstallHelp() {
   if (!localStorage.getItem('autoLogosDone') && navigator.onLine) fetchLogos(true);
   Sync.now();
   window.addEventListener('online', () => Sync.now());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && route.view === 'home') checkClipboard(); });
   setInterval(() => { if (!document.hidden) Sync.now(); }, 10000); // έλεγχος για αλλαγές κάθε 10"
 })();
