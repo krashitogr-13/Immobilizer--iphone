@@ -34,10 +34,17 @@ input, textarea { -webkit-user-select: text; user-select: text; font: inherit; }
 /* επιτρέπει Αντιγραφή / Επικόλληση στα πεδία κειμένου και στις σημειώσεις */
 input, textarea, .note-box, .note-card .txt, .sheet .head, .sheet .msg, .alert .msg {
   -webkit-touch-callout: default; -webkit-user-select: text; user-select: text; }
-/* φόντο: το ψηφιακό κλειδί, σκοτεινιασμένο για να διαβάζονται τα κείμενα (το iOS δεν έχει background-attachment: fixed) */
-body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background: linear-gradient(180deg, rgba(0,0,0,.58) 0%, rgba(0,0,0,.68) 45%, rgba(0,0,0,.82) 100%),
-    #000 url(img/bg_phone.jpg) center / cover no-repeat; }
+/* φόντο: κινούμενο ψηφιακό (canvas), σκοτεινιασμένο για να διαβάζονται τα κείμενα */
+html { background: #010409; }
+#bgc { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -2; pointer-events: none; display: block; }
+body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; transition: opacity .3s;
+  background: linear-gradient(180deg, rgba(0,0,0,.50) 0%, rgba(0,0,0,.60) 45%, rgba(0,0,0,.76) 100%); }
+@supports selector(:has(a)) {
+  /* κλειδωμένο: φαίνεται μόνο το κινούμενο φόντο, η εφαρμογή κρύβεται εντελώς */
+  html body > .lock { background: transparent; }
+  body:has(.lock)::before { opacity: 0; }
+  body:has(.lock) > #app, body:has(.lock) > #overlay, body:has(.lock) > #toast { visibility: hidden; }
+}
 button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
 .hidden { display: none !important; }
 
@@ -382,7 +389,7 @@ textarea.note-ed::placeholder { color: rgba(242,232,196,.45); }
 .recdot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: blink 1s infinite; }
 
 /* Κλείδωμα */
-.lock { position: fixed; inset: 0; z-index: 100; background: #000 url(img/bg_phone.jpg) center / cover no-repeat; display: flex; flex-direction: column;
+.lock { position: fixed; inset: 0; z-index: 100; background: #010409; display: flex; flex-direction: column;
   align-items: center; justify-content: center; padding: 32px; animation: fadeIn .2s; }
 .lock .big { width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; color: #fff; }
 .lock .big svg.ic { width: 40px; height: 40px; stroke-width: 1.8; }
