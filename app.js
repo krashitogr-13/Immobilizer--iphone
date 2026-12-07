@@ -496,6 +496,7 @@ async function render() {
   const changed = key !== shownKey;
   const keepY = window.scrollY;
   const old = urls; urls = [];
+  stopSphere(); // η αρχική θα ξεκινήσει καινούργια· στις άλλες οθόνες δεν τρέχει
   if (route.view === 'brand') await renderBrand(route.id);
   else await renderHome();
   old.forEach(u => URL.revokeObjectURL(u)); // μετά τη νέα οθόνη, για να μην αναβοσβήνουν οι εικόνες
@@ -629,12 +630,48 @@ async function pasteLinkFromClipboard() {
 /* ======================= Αρχική ======================= */
 let searchText = '';
 
+/* Σφαίρα-«αστερισμός» με τις 4 πιο χρησιμοποιημένες μάρκες γύρω της */
+let sphere = null;
+function stopSphere() { if (sphere) { sphere.stop(); sphere = null; } }
+function favHtml(b, i) {
+  return `<button class="fav${i % 2 === 0 ? ' warm' : ''}" data-id="${b.id}"><span class="ring">${logoHtml(b, 'logo')}</span><span class="fname">${esc(b.name)}</span></button>`;
+}
+function heroHtml(favs) {
+  if (!favs.length) return '';
+  const nl = Math.ceil(favs.length / 2); // 1ος, 2ος αριστερά · 3ος, 4ος δεξιά
+  return `<div class="hero" id="hero"><canvas id="sphere" aria-hidden="true"></canvas>
+    <div class="side l">${favs.slice(0, nl).map((b, i) => favHtml(b, i)).join('')}</div>
+    <div class="side r">${favs.slice(nl).map((b, i) => favHtml(b, i + nl)).join('')}</div></div>
+    <div class="sec-head" id="secHead"><span>Όλες οι μάρκες · ${favs.total}</span><span>Α–Ω</span></div>`;
+}
+function startSphere() {
+  stopSphere();
+  const cv = $('#sphere');
+  if (!cv || !window.SphereBG) return;
+  const rings = [...document.querySelectorAll('#hero .fav')];
+  try {
+    sphere = SphereBG.start(cv, {
+      cx: .5, cy: .5, r: .40, flows: false, transparent: true,
+      // γραμμές από την εσωτερική άκρη κάθε δαχτυλιδιού προς τη σφαίρα (μετριούνται σε κάθε καρέ → πάντα σωστές)
+      anchors: () => {
+        const h = cv.getBoundingClientRect();
+        return rings.map(el => {
+          const r = el.firstElementChild.getBoundingClientRect(), left = el.parentElement.classList.contains('l');
+          return { x: (left ? r.right : r.left) - h.left, y: r.top + r.height / 2 - h.top, warm: el.classList.contains('warm') };
+        });
+      }
+    });
+  } catch (e) { sphere = null; }
+}
+
 async function renderHome() {
   const brands = await DB.all('brands');
   const items = await DB.all('items');
   const stats = {};
   let P = 0, V = 0, A = 0, L = 0, N = 0;
+  const used = {};
   for (const it of items) {
+    used[it.brandId] = (used[it.brandId] || 0) + 1;
     const s = stats[it.brandId] || (stats[it.brandId] = { n: 0, notes: 0, text: '' });
     if (it.type === 'note') { s.notes++; N++; } else s.n++;
     if (it.type === 'photo') P++; else if (it.type === 'audio') A++; else if (it.type === 'link') L++; else if (it.type === 'video') V++;
@@ -643,6 +680,9 @@ async function renderHome() {
   for (const b of brands) if (b.notes && b.notes.trim()) { const s = stats[b.id] || (stats[b.id] = { n: 0, notes: 0, text: '' }); s.notes++; N++; }
   const col = new Intl.Collator('el');
   brands.sort((a, b) => col.compare(a.name || '', b.name || ''));
+  // οι 4 μάρκες με τα περισσότερα αρχεία/σημειώσεις (μένουν και στο κανονικό πλέγμα)
+  const favs = brands.filter(b => used[b.id] > 0).sort((a, b) => used[b.id] - used[a.id]).slice(0, 4);
+  favs.total = brands.length;
 
   let st = `${brands.length} ${brands.length === 1 ? 'μάρκα' : 'μάρκες'} · ${photosText(P).toLocaleLowerCase('el')}`;
   if (V) st += ` · ${V} βίντεο`;
@@ -675,6 +715,7 @@ async function renderHome() {
       <span class="btext"><b>${last ? `${days} μέρες χωρίς backup` : 'Δεν έχεις κάνει ποτέ backup'}</b><span>Κάνε ένα για να μη χαθεί τίποτα.</span></span>
       <button class="pill-btn" id="backupNow">Backup</button><button class="x-btn" id="backupLater" aria-label="Αργότερα">${svg('x')}</button></div>` : ''}
     <div id="clipBanner"></div>
+    ${heroHtml(favs)}
     <div class="brand-grid" id="grid"></div>
     <div class="footnote">${esc(st)}</div>
   </div>
@@ -691,11 +732,24 @@ async function renderHome() {
     grid.innerHTML = shown.map(b => `<button class="brand-cell" data-id="${b.id}">
         ${logoHtml(b)}<span class="name">${esc(b.name)}</span><span class="count">${esc(itemsText((stats[b.id] || { n: 0 }).n, (stats[b.id] || { notes: 0 }).notes, true))}</span></button>`).join('');
   };
+  const hero = $('#hero');
+  const drawHero = () => {
+    if (!hero) return;
+    const off = !!searchText; // κρυφή όσο γράφεις στην αναζήτηση
+    hero.classList.toggle('off', off);
+    $('#secHead').classList.toggle('off', off);
+    if (sphere) off ? sphere.pause() : sphere.resume();
+  };
   draw();
   drawClip();
   paintSync();
+  if (hero) {
+    startSphere();
+    drawHero();
+    hero.onclick = e => { const c = e.target.closest('.fav'); if (c) go({ view: 'brand', id: +c.dataset.id }); };
+  }
   grid.onclick = e => { const c = e.target.closest('.brand-cell'); if (c) go({ view: 'brand', id: +c.dataset.id }); };
-  $('#search').oninput = e => { searchText = e.target.value; draw(); drawClip(); };
+  $('#search').oninput = e => { searchText = e.target.value; draw(); drawClip(); drawHero(); };
   $('#search').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
   $('#addBrand').onclick = newBrand;
   $('#homeMore').onclick = homeMenu;
