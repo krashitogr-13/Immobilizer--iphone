@@ -172,7 +172,7 @@ DB.rawPut = DB.put;
 DB.rawDel = DB.del;
 DB.put = async (s, v, k) => {
   if (s === 'brands' || s === 'items') {
-    if (!v.uid) v.uid = newUid();
+    if (!v.uid) { v.uid = newUid(); if (s === 'items') v.fresh = 1; } // fresh: φτιάχτηκε εδώ → παλμός «out» όταν ανέβει
     v.updated = Date.now();
     v.dirty = 1;
   }
@@ -497,6 +497,7 @@ async function render() {
   const keepY = window.scrollY;
   const old = urls; urls = [];
   stopSphere(); // η αρχική θα ξεκινήσει καινούργια· στις άλλες οθόνες δεν τρέχει
+  stopMini();
   if (route.view === 'brand') await renderBrand(route.id);
   else await renderHome();
   old.forEach(u => URL.revokeObjectURL(u)); // μετά τη νέα οθόνη, για να μην αναβοσβήνουν οι εικόνες
@@ -549,11 +550,28 @@ function syncState() {
   return ['ok', 'Συγχρονισμένο'];
 }
 function paintSync() {
+  paintStrip();
   const p = $('#syncPill');
   if (!p) return;
   const [c, t] = syncState();
   p.className = 'sync-pill ' + c;
   $('.t', p).textContent = t;
+}
+/** Ώρα τελευταίου επιτυχημένου συγχρονισμού για τη λωρίδα (σήμερα: ΩΩ:ΛΛ, αλλιώς ΗΗ/ΜΜ). */
+function syncClock() {
+  const t = Sync.loggedIn() ? Sync.s.lastOk : 0;
+  if (!t) return '--:--';
+  const d = new Date(t), p2 = n => String(n).padStart(2, '0');
+  return d.toDateString() === new Date().toDateString() ? `${p2(d.getHours())}:${p2(d.getMinutes())}` : `${p2(d.getDate())}/${p2(d.getMonth() + 1)}`;
+}
+function paintStrip() {
+  const el = $('#strip');
+  if (!el) return;
+  const [c, t] = syncState();
+  const dot = $('.sdot', el);
+  dot.className = 'sdot ' + c;
+  dot.title = t; el.setAttribute('aria-label', t);
+  $('#stripClock').textContent = syncClock();
 }
 window.addEventListener('online', paintSync);
 window.addEventListener('offline', paintSync);
@@ -632,16 +650,82 @@ let searchText = '';
 
 /* Σφαίρα-«αστερισμός» με τις 4 πιο χρησιμοποιημένες μάρκες γύρω της */
 let sphere = null;
-function stopSphere() { if (sphere) { sphere.stop(); sphere = null; } }
-function favHtml(b, i) {
-  return `<button class="fav${i % 2 === 0 ? ' warm' : ''}" data-id="${b.id}"><span class="ring">${logoHtml(b, 'logo')}</span><span class="fname">${esc(b.name)}</span></button>`;
+function stopSphere() { if (sphere) { sphereAngle = sphere.angle; sphere.stop(); sphere = null; } }
+let mini = null;
+function stopMini() { if (mini) { mini.stop(); mini = null; } }
+
+/* ======================= Παλμοί συγχρονισμού στη σφαίρα ======================= */
+/** Φτάνει κομήτης σε δαχτυλίδι ('in') → λάμψη + αναπήδηση του μετρητή. */
+function ringHit(el, dir) {
+  if (!el || !el.isConnected || dir !== 'in') return;
+  el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+  const bd = $('.cbadge', el);
+  if (bd) { bd.classList.remove('bump'); void bd.offsetWidth; bd.classList.add('bump'); }
+  clearTimeout(el._ft); el._ft = setTimeout(() => { el.classList.remove('flash'); if (bd) bd.classList.remove('bump'); }, 900);
 }
-function heroHtml(favs) {
+/* «Νέο αρχείο · Μάρκα» — το πολύ ένα μήνυμα ανά ~3,5" (τα υπόλοιπα μαζεύονται) */
+const newToast = { names: [], count: 0, last: 0, timer: 0 };
+function queueNewToast(name, n = 1) {
+  newToast.count += n;
+  if (name && !newToast.names.includes(name)) newToast.names.push(name);
+  if (newToast.timer) return;
+  const wait = Math.max(250, newToast.last + 3500 - Date.now());
+  newToast.timer = setTimeout(() => {
+    const n = newToast.count, nm = newToast.names;
+    const list = nm.slice(0, 3).join(', ') + (nm.length > 3 ? '…' : '');
+    toast(n === 1 ? `Νέο αρχείο · ${list}` : `${n} νέα αρχεία · ${list}`, 3000);
+    newToast.names = []; newToast.count = 0; newToast.timer = 0; newToast.last = Date.now();
+  }, wait);
+}
+/** Παλμός για μια μάρκα: 'in' = ήρθε νέο αρχείο από το cloud, 'out' = ανέβηκε δικό μας. */
+async function syncPulse(kind, brandId, n = 1) {
+  const b = await DB.get('brands', brandId);
+  const el = route.view === 'home' && $(`#hero .fav[data-id="${brandId}"]`);
+  const rings = [...document.querySelectorAll('#hero .fav')];
+  const i = el ? rings.indexOf(el) : -1;
+  if (sphere && !sphere.stopped && i >= 0 && !$('#hero').classList.contains('off')) {
+    kind === 'in' ? sphere.pulseIn(i) : sphere.pulseOut(i);
+    return;
+  }
+  if (sphere && !sphere.stopped) sphere.wave();
+  if (kind === 'in') queueNewToast(b ? b.name : '', n);
+}
+/* Για δοκιμές: window.__immoDebug.fire('in'|'out', brandUid ή id ή όνομα) */
+window.__immoDebug = {
+  async fire(kind, ref) {
+    const all = await DB.all('brands');
+    const b = all.find(x => x.uid === ref) || all.find(x => x.id === +ref) || all.find(x => norm(x.name) === norm(ref));
+    if (!b) return false;
+    await syncPulse(kind === 'out' ? 'out' : 'in', b.id);
+    return true;
+  },
+  wave: () => sphere && sphere.wave(),
+  ripple: (x, y) => sphere && sphere.ripple(x, y),
+  get sphere() { return sphere; },
+  get mini() { return mini; },
+};
+let sphereAngle = 0; // κρατάει τη γωνία όταν ξαναχτίζεται η αρχική (π.χ. μετά από συγχρονισμό)
+let favRing = null;   // Map(brandId → warm) των μαρκών που είναι στα δαχτυλίδια της σφαίρας
+/** Οι 4 μάρκες με τα περισσότερα αρχεία/σημειώσεις (ίδια σειρά με τα δαχτυλίδια). */
+function topBrands(brands, used) {
+  return brands.filter(b => used[b.id] > 0).sort((a, b) => used[b.id] - used[a.id] || new Intl.Collator('el').compare(a.name || '', b.name || '')).slice(0, 4);
+}
+const ringWarm = i => i % 2 === 0; // 1ο & 3ο δαχτυλίδι χρυσά, 2ο & 4ο ασημένια
+function favHtml(b, i, cnt) {
+  return `<button class="fav${ringWarm(i) ? ' warm' : ''}" data-id="${b.id}"><span class="ring">${logoHtml(b, 'logo')}<span class="cbadge" aria-label="${cnt} αρχεία και σημειώσεις">${cnt > 999 ? '999+' : cnt}</span></span><span class="fname">${esc(b.name)}</span></button>`;
+}
+function stripHtml(files, notes) {
+  return `<div class="strip" id="strip" role="status">
+    <div class="sc"><span class="sl">Αρχεία</span><span class="sv">${files}</span></div>
+    <div class="sc"><span class="sl">Σημειώσεις</span><span class="sv">${notes}</span></div>
+    <div class="sc sync"><span class="sl">Συγχρονισμός</span><span class="sv"><span class="sdot"></span><span class="clock" id="stripClock">--:--</span></span></div></div>`;
+}
+function heroHtml(favs, cnt) {
   if (!favs.length) return '';
   const nl = Math.ceil(favs.length / 2); // 1ος, 2ος αριστερά · 3ος, 4ος δεξιά
   return `<div class="hero" id="hero"><canvas id="sphere" aria-hidden="true"></canvas>
-    <div class="side l">${favs.slice(0, nl).map((b, i) => favHtml(b, i)).join('')}</div>
-    <div class="side r">${favs.slice(nl).map((b, i) => favHtml(b, i + nl)).join('')}</div></div>
+    <div class="side l">${favs.slice(0, nl).map((b, i) => favHtml(b, i, cnt(b))).join('')}</div>
+    <div class="side r">${favs.slice(nl).map((b, i) => favHtml(b, i + nl, cnt(b))).join('')}</div></div>
     <div class="sec-head" id="secHead"><span>Όλες οι μάρκες · ${favs.total}</span><span>Α–Ω</span></div>`;
 }
 function startSphere() {
@@ -651,7 +735,9 @@ function startSphere() {
   const rings = [...document.querySelectorAll('#hero .fav')];
   try {
     sphere = SphereBG.start(cv, {
-      cx: .5, cy: .5, r: .40, flows: false, transparent: true,
+      cx: .5, cy: .5, r: .40, flows: false, transparent: true, angle: sphereAngle,
+      touch: $('#hero'),
+      onArrive: (i, dir) => ringHit(rings[i], dir),
       // γραμμές από την εσωτερική άκρη κάθε δαχτυλιδιού προς τη σφαίρα (μετριούνται σε κάθε καρέ → πάντα σωστές)
       anchors: () => {
         const h = cv.getBoundingClientRect();
@@ -681,8 +767,11 @@ async function renderHome() {
   const col = new Intl.Collator('el');
   brands.sort((a, b) => col.compare(a.name || '', b.name || ''));
   // οι 4 μάρκες με τα περισσότερα αρχεία/σημειώσεις (μένουν και στο κανονικό πλέγμα)
-  const favs = brands.filter(b => used[b.id] > 0).sort((a, b) => used[b.id] - used[a.id]).slice(0, 4);
+  for (const b of brands) if (b.notes && b.notes.trim()) used[b.id] = (used[b.id] || 0) + 1;
+  const favs = topBrands(brands, used);
   favs.total = brands.length;
+  favRing = new Map(favs.map((b, i) => [b.id, ringWarm(i)]));
+  const cntOf = b => { const x = stats[b.id] || { n: 0, notes: 0 }; return x.n + x.notes; };
 
   let st = `${brands.length} ${brands.length === 1 ? 'μάρκα' : 'μάρκες'} · ${photosText(P).toLocaleLowerCase('el')}`;
   if (V) st += ` · ${V} βίντεο`;
@@ -715,7 +804,8 @@ async function renderHome() {
       <span class="btext"><b>${last ? `${days} μέρες χωρίς backup` : 'Δεν έχεις κάνει ποτέ backup'}</b><span>Κάνε ένα για να μη χαθεί τίποτα.</span></span>
       <button class="pill-btn" id="backupNow">Backup</button><button class="x-btn" id="backupLater" aria-label="Αργότερα">${svg('x')}</button></div>` : ''}
     <div id="clipBanner"></div>
-    ${heroHtml(favs)}
+    ${stripHtml(P + V + A + L, N)}
+    ${heroHtml(favs, cntOf)}
     <div class="brand-grid" id="grid"></div>
     <div class="footnote">${esc(st)}</div>
   </div>
@@ -734,6 +824,7 @@ async function renderHome() {
   };
   const hero = $('#hero');
   const drawHero = () => {
+    $('#strip').classList.toggle('off', !!searchText);
     if (!hero) return;
     const off = !!searchText; // κρυφή όσο γράφεις στην αναζήτηση
     hero.classList.toggle('off', off);
@@ -743,10 +834,16 @@ async function renderHome() {
   draw();
   drawClip();
   paintSync();
+  drawHero();
   if (hero) {
     startSphere();
     drawHero();
-    hero.onclick = e => { const c = e.target.closest('.fav'); if (c) go({ view: 'brand', id: +c.dataset.id }); };
+    hero.onclick = e => {
+      const c = e.target.closest('.fav');
+      if (c) return go({ view: 'brand', id: +c.dataset.id });
+      const r = $('#sphere').getBoundingClientRect(); // πάτημα στη σφαίρα → κύμα από το σημείο
+      if (sphere) sphere.ripple(e.clientX - r.left, e.clientY - r.top);
+    };
   }
   grid.onclick = e => { const c = e.target.closest('.brand-cell'); if (c) go({ view: 'brand', id: +c.dataset.id }); };
   $('#search').oninput = e => { searchText = e.target.value; draw(); drawClip(); drawHero(); };
@@ -800,9 +897,20 @@ function pinnedNote(b) {
   return b.notes && b.notes.trim() ? { id: PIN_ID, pinned: true, type: 'note', note: b.notes, date: b.updated || b.created || Date.now() } : null;
 }
 
+async function ringOf(id) {
+  if (!favRing) { // π.χ. άνοιξε κατευθείαν σε μάρκα
+    const used = {};
+    for (const it of await DB.all('items')) used[it.brandId] = (used[it.brandId] || 0) + 1;
+    const brands = await DB.all('brands');
+    for (const b of brands) if (b.notes && b.notes.trim()) used[b.id] = (used[b.id] || 0) + 1;
+    favRing = new Map(topBrands(brands, used).map((b, i) => [b.id, ringWarm(i)]));
+  }
+  return favRing.has(id) ? (favRing.get(id) ? 'gold' : 'silver') : 'plain';
+}
 async function renderBrand(id) {
   const b = await DB.get('brands', id);
   if (!b) return go({ view: 'home' }, false);
+  const halo = await ringOf(id);
   const items = (await DB.byBrand(id)).sort((x, y) => y.id - x.id);
   const pin = pinnedNote(b);
   const list = pin ? [pin, ...items] : items; // η σημείωση της μάρκας πάντα πρώτη
@@ -822,8 +930,9 @@ async function renderBrand(id) {
     </div>
     <div class="screen brand">
     <div class="bhead">
-      <button class="logo-btn" id="logoBtn" aria-label="Αλλαγή λογότυπου">${logoHtml(b, 'logo lg')}<span class="badge">${svg('camera')}</span></button>
+      <button class="logo-btn halo-${halo}" id="logoBtn" aria-label="Αλλαγή λογότυπου">${logoHtml(b, 'logo lg')}<span class="badge">${svg('camera')}</span></button>
       <div class="texts"><h1>${esc(b.name)}</h1><div class="sub">${esc(itemsText(list.length - nNotes, nNotes))}</div></div>
+      <canvas class="mini-sphere" id="miniSphere" aria-hidden="true"></canvas>
     </div>
     <div class="actions5">
       <button class="act" id="aPhoto">${svg('camera')}<span>Φωτό</span></button>
@@ -839,6 +948,7 @@ async function renderBrand(id) {
 
   $('#back').onclick = () => history.length > 1 && history.state && history.state.view === 'brand' ? history.back() : go({ view: 'home' });
   $('#logoBtn').onclick = () => logoMenu(id);
+  if (window.SphereBG && SphereBG.mini) try { mini = SphereBG.mini($('#miniSphere'), { warm: halo === 'gold' ? true : halo === 'silver' ? false : null }); } catch (e) { mini = null; }
   $('#shareAll').onclick = () => shareBrand(b, list);
   $('#bMore').onclick = () => sheet(b.name, [
     { icon: 'tag', label: 'Αλλαγή λογότυπου', fn: () => logoMenu(id) },
@@ -1601,8 +1711,11 @@ const Sync = {
     if (this.running) { this.again = true; return 'Ο συγχρονισμός τρέχει ήδη…'; }
     this.running = true;
     let changed = 0, msg;
+    // παλμοί μόνο για πραγματικά νέα αρχεία· όχι στον πρώτο συγχρονισμό μετά το άνοιγμα/τη σύνδεση
+    this.events = []; this.quiet = !this.warm || !(this.s.svItems > 0);
     try {
       do { this.again = false; changed += await this.run(); } while (this.again);
+      this.warm = true;
       this.lastError = null;
       this.save({ lastOk: Date.now() });
       msg = changed ? `Ήρθαν ${changed} αλλαγές ✔` : 'Όλα συγχρονισμένα ✔';
@@ -1612,7 +1725,9 @@ const Sync = {
       if (manual) toast(msg, 4000);
     }
     this.running = false;
-    if (changed && !$('.viewer') && !$('#overlay').innerHTML) render();
+    const ev = this.events; this.events = [];
+    const shown = changed && !$('.viewer') && !$('#overlay').innerHTML ? render() : null;
+    if (ev.length) Promise.resolve(shown).then(() => firePulses(ev)).catch(() => { });
     return msg;
   },
 
@@ -1717,6 +1832,7 @@ const Sync = {
       if (local && (local.updated || 0) > (o.updated || 0)) { since = Math.max(since, o.sv); continue; }
       const brand = brandByUid.get(o.brand_uid);
       if (!brand) { since = Math.max(since, o.sv); continue; }
+      if (!local && !this.quiet && this.events) this.events.push(['in', brand.id]);
       const it = local || { created: o.created || o.updated, thumb: null };
       it.uid = o.uid; it.brandId = brand.id; it.note = o.note || ''; it.updated = o.updated || 0; it.dirty = 0;
       it.date = o.date == null ? (o.created || Date.now()) : o.date;
@@ -1761,7 +1877,11 @@ const Sync = {
   /** dirty=0 μόνο αν δεν άλλαξε στο μεταξύ */
   async clean(store, id, updated) {
     const cur = await DB.get(store, id);
-    if (cur && (cur.updated || 0) === updated) { cur.dirty = 0; await DB.rawPut(store, cur); }
+    if (!cur) return;
+    const same = (cur.updated || 0) === updated, wasFresh = !!cur.fresh;
+    if (same) cur.dirty = 0;
+    if (wasFresh) cur.fresh = 0; // ανέβηκε τουλάχιστον μία φορά
+    if (same || wasFresh) await DB.rawPut(store, cur);
   },
 
   async pushBrands(tok, me) {
@@ -1820,9 +1940,16 @@ const Sync = {
     });
     if (!rows.length) return;
     await this.upsert('items', rows, tok);
-    for (const it of done) await this.clean('items', it.id, it.updated);
+    for (const it of done) { if (it.fresh && this.events) this.events.push(['out', it.brandId]); await this.clean('items', it.id, it.updated); }
   },
 };
+
+/** Παλμοί μετά από συγχρονισμό: ένας ανά μάρκα και κατεύθυνση, λίγο κλιμακωτά (η σφαίρα κρατάει έως 4 κομήτες). */
+function firePulses(ev) {
+  const groups = new Map();
+  for (const [k, id] of ev) { const key = k + ':' + id; const g = groups.get(key) || { k, id, n: 0 }; g.n++; groups.set(key, g); }
+  [...groups.values()].forEach((g, j) => setTimeout(() => syncPulse(g.k, g.id, g.n), Math.min(j, 10) * 220));
+}
 
 /** Τρέχει fn για κάθε στοιχείο, έως k ταυτόχρονα. */
 async function parallel(list, k, fn) {

@@ -132,18 +132,46 @@ svg.ic.f { fill: currentColor; stroke: none; }
 .x-btn:active { opacity: .4; }
 
 /* ---------- Σφαίρα με τις αγαπημένες μάρκες ---------- */
-.hero { position: relative; height: 178px; flex: none; margin: -8px calc(-18px - var(--sar)) -8px calc(-18px - var(--sal)); }
-.hero.off, .sec-head.off { display: none; }
+.hero { position: relative; height: 178px; flex: none; margin: -8px calc(-18px - var(--sar)) -8px calc(-18px - var(--sal));
+  touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } /* οριζόντιο σύρσιμο = περιστροφή, κάθετο = κύλιση */
+.hero.off, .sec-head.off, .strip.off { display: none; }
+
+/* Λωρίδα στοιχείων πάνω από τη σφαίρα */
+.strip { display: grid; grid-template-columns: 1fr 1fr 1.35fr; height: 34px; flex: none; margin-bottom: -6px; padding: 0 4px;
+  border-radius: 11px; background: rgba(14,18,30,.55); border: .5px solid rgba(170,190,240,.16);
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+.strip .sc { min-width: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 1px; line-height: 1; }
+.strip .sc + .sc { border-left: .5px solid rgba(170,190,240,.14); }
+.strip .sl { font-size: 8.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #8390b4; white-space: nowrap; }
+.strip .sv { display: flex; align-items: center; gap: 5px; font-size: 13.5px; font-weight: 700; color: #e8eeff; font-variant-numeric: tabular-nums; }
+.strip .clock { font-family: ui-monospace, 'SF Mono', Menlo, 'Courier New', monospace; font-size: 13px; font-weight: 600; letter-spacing: .06em;
+  color: #bfe3ff; text-shadow: 0 0 6px rgba(120,190,255,.55); }
+.strip .sdot { width: 7px; height: 7px; border-radius: 50%; background: #7c7c84; flex: none; }
+.strip .sdot.ok { background: var(--green); box-shadow: 0 0 6px rgba(48,209,88,.8); }
+.strip .sdot.busy { background: #ffb340; box-shadow: 0 0 6px rgba(255,179,64,.8); animation: blink 1s ease-in-out infinite; }
+.strip .sdot.err { background: var(--red); box-shadow: 0 0 6px rgba(255,69,58,.8); }
+.strip .sdot.off { background: #6e6e76; box-shadow: none; }
 .hero canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
 .hero .side { position: absolute; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; gap: 14px; }
 .hero .side.l { left: calc(10px + var(--sal)); }
 .hero .side.r { right: calc(10px + var(--sar)); }
 .fav { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 70px; color: #dfe6ff; font-size: 11.5px; font-weight: 600; }
-.fav .ring { width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center; background: rgba(4,6,10,.35);
+.fav .ring { position: relative; width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center; background: rgba(4,6,10,.35);
   border: 1.5px solid rgba(220,230,255,.55); box-shadow: 0 0 0 5px rgba(220,230,255,.06), 0 0 16px rgba(200,220,255,.25);
   transition: transform .14s var(--ease); }
 .fav.warm .ring { border-color: rgba(255,206,130,.85); box-shadow: 0 0 0 5px rgba(255,206,130,.08), 0 0 16px rgba(255,200,110,.35); }
 .fav:active .ring { transform: scale(.92); }
+.fav.flash .ring { animation: ringFlash .9s var(--ease); }
+.fav.warm.flash .ring { animation-name: ringFlashW; }
+@keyframes ringFlash { 25% { transform: scale(1.08); border-color: #fff; box-shadow: 0 0 0 6px rgba(220,235,255,.2), 0 0 30px rgba(215,230,255,.85); } }
+@keyframes ringFlashW { 25% { transform: scale(1.08); border-color: #ffe2a8; box-shadow: 0 0 0 6px rgba(255,214,140,.2), 0 0 30px rgba(255,205,120,.85); } }
+/* μετρητής αρχεία+σημειώσεις πάνω δεξιά στο δαχτυλίδι */
+.fav .cbadge { position: absolute; top: -5px; right: -9px; min-width: 19px; height: 16px; padding: 0 5px; border-radius: 8px;
+  font-size: 10px; font-weight: 800; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; letter-spacing: -.2px;
+  color: #10131c; background: linear-gradient(180deg, #f4f7ff, #b7c1d6); box-shadow: 0 0 0 1.5px rgba(4,6,10,.9), 0 0 8px rgba(200,220,255,.45); }
+.fav.warm .cbadge { color: #2b1a00; background: linear-gradient(180deg, #ffe3a6, #e0a64a); box-shadow: 0 0 0 1.5px rgba(4,6,10,.9), 0 0 8px rgba(255,200,110,.5); }
+.fav .cbadge.bump { animation: bump .6s var(--ease); }
+@keyframes bump { 30% { transform: scale(1.4); } 60% { transform: scale(.94); } }
 .fav .logo { width: 34px; height: 34px; border-radius: 50%; background: #fff; }
 .fav .logo img { width: 72%; height: 72%; }
 .fav .logo.letters { font-size: 12px; letter-spacing: -.3px; }
@@ -185,6 +213,12 @@ svg.ic.f { fill: currentColor; stroke: none; }
 .bhead { display: flex; align-items: center; gap: 14px; }
 .logo-btn { position: relative; flex: none; border-radius: 17px; transition: transform .14s var(--ease); }
 .logo-btn:active { transform: scale(.94); }
+/* δαχτυλίδι γύρω από το λογότυπο: χρυσό/ασημένιο όπως στη σφαίρα, απλό αν η μάρκα δεν είναι εκεί */
+.logo-btn::before { content: ''; position: absolute; inset: -5px; border-radius: 22px; pointer-events: none; border: 1px solid rgba(255,255,255,.2); }
+.logo-btn.halo-gold::before { border: 1.5px solid rgba(255,206,130,.9); box-shadow: 0 0 0 4px rgba(255,206,130,.08), 0 0 18px rgba(255,200,110,.45); }
+.logo-btn.halo-silver::before { border: 1.5px solid rgba(220,230,255,.75); box-shadow: 0 0 0 4px rgba(220,230,255,.07), 0 0 18px rgba(200,220,255,.38); }
+.bhead { position: relative; }
+.mini-sphere { width: 64px; height: 64px; flex: none; margin-left: auto; display: block; pointer-events: none; }
 .logo-btn .badge { position: absolute; right: -5px; bottom: -5px; width: 24px; height: 24px; border-radius: 50%; background: var(--s3);
   border: 2px solid #1c1c1e; display: flex; align-items: center; justify-content: center; color: #fff; }
 .logo-btn .badge svg.ic { width: 12px; height: 12px; stroke-width: 2.4; }
