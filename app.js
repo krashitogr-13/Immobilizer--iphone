@@ -509,6 +509,7 @@ async function render() {
   shownKey = key;
   navDir = 'fwd';
   onScroll();
+  bgDirty();
 }
 
 /* μικρός τίτλος πάνω όταν κυλάει η σελίδα (όπως στο iOS) */
@@ -680,6 +681,7 @@ function queueNewToast(name, n = 1) {
 /** Παλμός για μια μάρκα: 'in' = ήρθε νέο αρχείο από το cloud, 'out' = ανέβηκε δικό μας. */
 async function syncPulse(kind, brandId, n = 1) {
   const b = await DB.get('brands', brandId);
+  bgFlash(kind, brandId);
   const el = route.view === 'home' && $(`#hero .fav[data-id="${brandId}"]`);
   const rings = [...document.querySelectorAll('#hero .fav')];
   const i = el ? rings.indexOf(el) : -1;
@@ -2193,6 +2195,70 @@ function showInstallHelp() {
   });
 }
 
+/* ======================= Φόντο: ιστός αστερισμού (FieldBG, bg.js) =======================
+   Η θέση της σφαίρας μετριέται μία φορά ανά καρέ (getBoundingClientRect)· οι θέσεις των καρτών κρατιούνται σε
+   συντεταγμένες περιεχομένου και ξαναμετριούνται μόνο όταν αλλάξει η διάταξη (render, αναζήτηση, εικόνες, μέγεθος). */
+let fbg = null, scVer = 0, scDirty = true, scDT = 0, scHomeT = null, scSrc = [];
+const scT = { x: 0, y: 0, r: 0, wide: false }, scLast = { x: 0, y: 0, r: 0, wide: false };
+const scOut = { ver: 0, scroll: 0, target: null, sources: scSrc, la: 0 };
+function bgDirty() { scDirty = true; clearTimeout(scDT); scDT = setTimeout(() => { scDirty = true; }, 460); }
+const bgLocked = () => !!document.querySelector('body > .lock');
+function bgSources(st) {
+  const brand = route.view === 'brand', out = [];
+  const els = brand ? [...document.querySelectorAll('#items .tile[data-id]')].slice(0, 20)
+    : [...document.querySelectorAll('#grid .brand-cell[data-id]')].slice(0, 60);
+  els.forEach((el, i) => {
+    const b = el.getBoundingClientRect(); if (!b.width) return;
+    const id = el.dataset.id;
+    out.push({ x: b.left + b.width / 2, y: b.top + st + b.height * (brand ? .5 : .4), key: (brand ? 'i' : 'b') + id,
+      warm: brand ? i % 5 === 2 : (favRing && favRing.get(+id) === true) || i % 7 === 3 });
+  });
+  return out;
+}
+function bgScene() {
+  const st = window.scrollY || 0, locked = bgLocked(), brand = route.view === 'brand';
+  let cv = null, la = 0;
+  if (!locked) {
+    if (brand) { cv = $('#miniSphere'); la = mini ? 1 : 0; }
+    else { const h = $('#hero'); if (h && !h.classList.contains('off')) { cv = $('#sphere'); la = sphere && !sphere.stopped ? 1 : 0; } }
+  }
+  let T = null;
+  const c = cv && cv.getBoundingClientRect();   // μία μέτρηση ανά καρέ
+  if (c && c.width && c.height) {
+    scT.x = c.left + c.width / 2; scT.y = c.top + c.height / 2 + st; scT.r = Math.min(c.width, c.height) * (brand ? .42 : .40); scT.wide = brand;
+    T = scT; if (!brand) scHomeT = { x: scT.x, y: scT.y, r: scT.r, wide: false };
+    if (Math.abs(scT.x - scLast.x) > 1 || Math.abs(scT.y - scLast.y) > 1 || Math.abs(scT.r - scLast.r) > .5 || scT.wide !== scLast.wide) scDirty = true;
+  } else if (!brand && !locked) { T = scHomeT; la = 0; }  // σφαίρα κρυφή (αναζήτηση): τα νήματα σβήνουν προς την τελευταία θέση
+  else la = 0;
+  if (scDirty) {
+    scDirty = false; scVer++;
+    try { scSrc = T && !locked ? bgSources(st) : []; } catch (e) { scSrc = []; }
+    if (T) { scLast.x = T.x; scLast.y = T.y; scLast.r = T.r; scLast.wide = T.wide; }
+  }
+  scOut.ver = scVer; scOut.scroll = st; scOut.target = T; scOut.sources = scSrc; scOut.la = la;
+  return scOut;
+}
+/** Παλμός συγχρονισμού στο φόντο: λάμψη στο νήμα της μάρκας + φωτάκι στη σφαίρα + φωτεινό κύμα στον ιστό. */
+function bgFlash(kind, brandId) {
+  if (!fbg) return false;
+  let key = null;
+  if (route.view === 'home') key = 'b' + brandId;
+  else if (route.view === 'brand' && route.id === brandId) key = scSrc.length ? scSrc[0].key : null;
+  return fbg.flash(key, kind === 'out');
+}
+function startBg() {
+  const cv = $('#bgc');
+  if (!cv || !window.FieldBG || fbg) return;
+  try { fbg = FieldBG.start(cv, bgScene); } catch (e) { fbg = null; }
+  window.addEventListener('resize', bgDirty);
+  if ('ResizeObserver' in window) new ResizeObserver(bgDirty).observe($('#app'));
+  if ('MutationObserver' in window) {
+    new MutationObserver(bgDirty).observe($('#app'), { childList: true, subtree: true });
+    new MutationObserver(bgDirty).observe(document.body, { childList: true }); // οθόνη κλειδώματος
+  }
+}
+window.__immoDebug.bg = () => fbg;
+
 /* ======================= Εκκίνηση ======================= */
 (async function boot() {
   try {
@@ -2206,6 +2272,7 @@ function showInstallHelp() {
   if (lockOn()) showLock();
   history.replaceState(route, '');
   await render();
+  requestAnimationFrame(() => setTimeout(startBg, 60));
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
   if (!localStorage.getItem('autoLogosDone') && navigator.onLine) fetchLogos(true);
   Sync.now();

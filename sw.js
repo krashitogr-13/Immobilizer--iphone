@@ -1,6 +1,6 @@
 // Κρατάει την εφαρμογή στο iPhone για να ανοίγει χωρίς ίντερνετ.
-const VERSION = 'immobilizer-v11';
-const SHELL = ['./', 'index.html', 'app.css?v=7', 'bg.js?v=1', 'sphere.js?v=2', 'app.js?v=10', 'jszip.min.js', 'manifest.webmanifest',
+const VERSION = 'immobilizer-v12';
+const SHELL = ['./', 'index.html', 'app.css?v=8', 'bg.js?v=2', 'sphere.js?v=2', 'app.js?v=11', 'jszip.min.js', 'manifest.webmanifest',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 const RUNTIME = 'immobilizer-runtime'; // OCR & λογότυπα
 
