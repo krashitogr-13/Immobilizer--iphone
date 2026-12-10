@@ -481,3 +481,217 @@ textarea.note-ed::placeholder { color: rgba(242,232,196,.45); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* =====================================================================
+   Android 4.7–4.8.3 στο iPhone
+   ===================================================================== */
+
+/* ---------- Εισαγωγή ---------- */
+.intro { position: fixed; inset: 0; z-index: 1000; background: #010409; touch-action: none; }
+.intro canvas { width: 100%; height: 100%; display: block; }
+.intro-still { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #010409;
+  color: #dfe6ff; font-weight: 700; font-size: 17px; letter-spacing: .02em; }
+
+/* ---------- Πάνω γραμμή: «Ρώτα το αρχείο» ---------- */
+.tr-r { display: flex; align-items: center; }
+.spark { position: relative; z-index: 0; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #e6dcff; }
+.spark::after { content: ''; position: absolute; width: 34px; height: 34px; border-radius: 50%; z-index: -1;
+  background: linear-gradient(160deg, rgba(124,77,255,.55), rgba(41,121,255,.40)); box-shadow: 0 0 14px rgba(124,77,255,.45); transition: transform .15s; }
+.spark:active::after { transform: scale(.9); }
+.spark svg.ic { width: 18px; height: 18px; }
+.bsq.violet { background: linear-gradient(160deg, #7c4dff, #2979ff); }
+.tilt-banner { flex-wrap: wrap; }
+.tilt-banner .x-btn { order: 3; }
+.tilt-banner .pill-btn { order: 4; flex: 1 0 100%; background: linear-gradient(90deg, #7c4dff, #2979ff); }
+
+/* ---------- Κάρτες «3D πλάκα» (Slab.kt) ----------
+   Η κλίση έρχεται από δύο μεταβλητές στη ρίζα (--tx, --ty ∈ [-1,1]) που γράφονται σε rAF· καμία μέτρηση διάταξης. */
+.slab.slab, .slab.slab:active, .slab.slab.held {
+  transform: perspective(700px) rotateX(calc(8deg + var(--ty, 0) * 10deg)) rotateY(calc(-5deg + var(--tx, 0) * 10deg));
+}
+.slab.slab { position: relative; overflow: hidden;
+  box-shadow: inset 1.5px 1.5px 0 rgba(255,255,255,.14), inset -1.5px -1.5px 0 rgba(0,0,0,.30),
+    5px 6px 0 0 var(--edge, rgba(10,14,30,.95)), 5px 6px 0 1px var(--rim, rgba(120,150,255,.25)), 12px 20px 24px rgba(0,0,0,.22);
+  transition: translate .16s var(--ease), scale .16s var(--ease), box-shadow .16s var(--ease), background .14s, opacity .24s; }
+.slab.slab:active, .slab.slab.held { translate: 5px 6px; scale: .98;
+  box-shadow: inset 1.5px 1.5px 0 rgba(255,255,255,.10), inset -1.5px -1.5px 0 rgba(0,0,0,.30),
+    0 0 0 0 var(--edge, rgba(10,14,30,.95)), 0 0 0 0 var(--rim, rgba(120,150,255,.25)), 5px 8px 14px rgba(0,0,0,.18); }
+/* διαγώνια γυαλάδα που γλιστράει με την κλίση */
+.slab.slab::after { content: ''; position: absolute; inset: -35%; z-index: 2; pointer-events: none;
+  background: linear-gradient(135deg, rgba(255,255,255,.24) 22%, rgba(255,255,255,.07) 36%, rgba(255,255,255,0) 46%);
+  transform: translate(calc(var(--tx, 0) * -14%), calc(var(--ty, 0) * -14%)); }
+.tile.note.slab { --edge: #2A2206; --rim: rgba(255,214,10,.25); }
+.tile.slab { animation: slabIn .28s var(--ease) backwards; }
+@keyframes slabIn { from { opacity: 0; translate: 0 8px; } }
+.irow.slab.slab, .irow.slab.slab:active { transform: perspective(1400px) rotateX(calc(4deg + var(--ty, 0) * 6deg)) rotateY(calc(-2deg + var(--tx, 0) * 5deg)); }
+/* όσο κινείται με την κλίση: χωρίς θόλωμα πίσω από κάθε κάρτα (ομαλό στο iPhone) + παράλλαξη φόντου */
+html.tilting .brand-cell.slab, html.tilting .tile.slab:not(.media):not(.note), html.tilting .irow.slab {
+  -webkit-backdrop-filter: none; backdrop-filter: none; background: linear-gradient(180deg, rgba(30,34,47,.88), rgba(15,17,26,.92)); }
+html.tilting #bgc { transform: translate3d(calc(var(--tx, 0) * -10px), calc(var(--ty, 0) * -10px), 0) scale(1.04); }
+
+/* ---------- Αναποδογύρισμα μάρκας ---------- */
+.flipper { position: fixed; z-index: 30; pointer-events: none; perspective: 900px; }
+.flipper .fi { position: absolute; inset: 0; transform-style: preserve-3d; -webkit-transform-style: preserve-3d; will-change: transform; }
+.flipper .face { position: absolute; inset: 0; margin: 0; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+.flipper .front { transform: none !important; translate: none !important; scale: none !important; visibility: visible !important;
+  -webkit-backdrop-filter: none; backdrop-filter: none; background: linear-gradient(180deg, rgba(30,34,47,.94), rgba(15,17,26,.96)); }
+.flipper .back { transform: rotateY(180deg); border-radius: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 4px; padding: 8px 6px; overflow: hidden;
+  background: radial-gradient(120% 90% at 30% 12%, rgba(var(--bcr), .55), rgba(12,14,22,.97) 72%);
+  border: 1px solid rgba(var(--bcr), .55); box-shadow: 0 10px 30px rgba(0,0,0,.45), 0 0 26px rgba(var(--bcr), .38); }
+.logo.xl { width: 56%; height: auto; aspect-ratio: 1 / 1; border-radius: 16px; box-shadow: 0 8px 14px rgba(0,0,0,.35); }
+.logo.xl.letters { font-size: 22px; }
+.flipper .bname { font-size: 13px; font-weight: 800; color: #fff; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flipper .bcount { font-size: 10.5px; font-weight: 600; color: rgba(var(--bcr), 1); filter: brightness(1.4); white-space: nowrap; }
+.fav.spin .ring { animation: favSpin .42s cubic-bezier(.45,.05,.25,1); }
+@keyframes favSpin { from { transform: perspective(240px) rotateY(0deg); } to { transform: perspective(240px) rotateY(360deg) scale(1.06); } }
+
+/* ---------- Χρώμα μάρκας από το λογότυπο ---------- */
+.screen.brand .bhead { isolation: isolate; }
+.screen.brand .bhead::before { content: ''; position: absolute; left: -40px; top: -50px; width: 240px; height: 170px; z-index: -1; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(var(--bcr, 120,150,255), .32), rgba(var(--bcr, 120,150,255), 0)); }
+.screen.brand .bhead h1 { text-shadow: 0 0 22px rgba(var(--bcr, 120,150,255), .35), 0 1px 8px rgba(0,0,0,.6); }
+.screen.brand .act:not(.note) { color: var(--bc, var(--blue)); }
+.screen.brand .act { box-shadow: inset 0 0 0 .5px rgba(var(--bcr, 120,150,255), .22); }
+.screen.brand .segmented .thumb { background: rgba(var(--bcr, 99,99,102), .5); }
+.screen.brand .logo-btn.halo-plain::before { border-color: rgba(var(--bcr, 255,255,255), .55); box-shadow: 0 0 18px rgba(var(--bcr, 255,255,255), .32); }
+
+/* ---------- Αναίρεση ---------- */
+.undo-toast { position: fixed; left: calc(16px + var(--sal)); right: calc(96px + var(--sar)); bottom: calc(26px + var(--sab)); z-index: 60;
+  display: flex; align-items: center; gap: 8px; padding: 0 4px 0 16px; min-height: 52px; border-radius: 16px; overflow: hidden;
+  background: rgba(40,42,54,.95); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); border: .5px solid rgba(255,255,255,.1);
+  box-shadow: 0 12px 30px rgba(0,0,0,.45); transform: translateY(160%); opacity: 0; pointer-events: none;
+  transition: transform .28s var(--ease), opacity .2s; }
+.undo-toast.show { transform: none; opacity: 1; pointer-events: auto; }
+.undo-toast .ut { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.undo-toast .ub { color: var(--yellow); font-weight: 800; font-size: 15px; min-height: 44px; padding: 0 12px; flex: none; }
+.undo-toast .ubar { position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: var(--yellow); transform-origin: left; }
+.undo-toast.show .ubar { animation: ubar 5s linear forwards; }
+@keyframes ubar { to { transform: scaleX(0); } }
+.nb-trash { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--red); flex: none; }
+.nb-trash svg.ic { width: 21px; height: 21px; }
+.nb-trash:active { opacity: .4; }
+
+/* ---------- Εισερχόμενα ---------- */
+.inbox-bar { display: flex; align-items: center; gap: 11px; padding: 10px 10px 10px 12px; border-radius: 16px; text-align: left; min-width: 0;
+  background: linear-gradient(180deg, rgba(40,52,84,.55), rgba(18,22,36,.66)); border: .5px solid rgba(150,180,255,.28);
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: 0 6px 18px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.08);
+  animation: fadeUp .3s var(--ease); transition: transform .14s var(--ease); }
+.inbox-bar:active { transform: scale(.98); }
+.ib-ic { width: 34px; height: 34px; border-radius: 10px; flex: none; display: flex; align-items: center; justify-content: center; color: #fff;
+  background: linear-gradient(160deg, #5e8bff, #3355d6); }
+.ib-ic svg.ic { width: 18px; height: 18px; }
+.ib-t { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 12px; color: var(--muted2); line-height: 1.35; }
+.ib-t b { font-size: 14px; color: var(--text); }
+.ib-t span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ib-n { min-width: 24px; height: 22px; padding: 0 7px; border-radius: 11px; background: var(--red); color: #fff; font-size: 12px; font-weight: 800;
+  line-height: 22px; text-align: center; font-variant-numeric: tabular-nums; flex: none; }
+.inbox-bar > svg.ic:last-child { transform: rotate(180deg); width: 16px; height: 16px; color: var(--muted); }
+.screen.inbox { padding-top: calc(var(--sat) + 44px + 8px); gap: 16px; }
+.ibig { width: 68px; height: 68px; border-radius: 17px; flex: none; display: flex; align-items: center; justify-content: center; color: #fff;
+  background: linear-gradient(160deg, #5e8bff, #2a46c2); box-shadow: 0 0 0 4px rgba(94,139,255,.12), 0 0 22px rgba(94,139,255,.4); }
+.ibig svg.ic { width: 32px; height: 32px; }
+.actions3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.ilist { display: flex; flex-direction: column; gap: 14px; }
+.irow { display: flex; gap: 11px; padding: 10px; border-radius: 16px; min-width: 0; cursor: pointer;
+  background: var(--glass); border: .5px solid var(--glass-b); -webkit-backdrop-filter: var(--glass-f); backdrop-filter: var(--glass-f); }
+.irow.gone { opacity: 0; translate: 44px 0; }
+.ith { position: relative; width: 64px; height: 64px; border-radius: 12px; overflow: hidden; flex: none; display: flex; align-items: center;
+  justify-content: center; background: linear-gradient(135deg, #3a4a5c, #1d2733); color: rgba(255,255,255,.7); }
+.ith img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ith.note { background: rgba(42,36,16,.92); color: var(--yellow); }
+.ith.link { background: linear-gradient(135deg, #3b1f24, #1f1416); }
+.ith.audio { background: linear-gradient(135deg, #2e2240, #1a1426); color: var(--purple); }
+.yt-chip.sm { width: 30px; height: 21px; border-radius: 6px; }
+.yt-chip.sm svg.ic { width: 11px; height: 11px; }
+.itx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.itx > b { font-size: 14px; font-weight: 650; }
+.itx > span { font-size: 11.5px; color: var(--muted2); }
+.isug { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.schip { font-size: 12px; color: #dfe6ff; padding: 5px 8px; border-radius: 8px; background: rgba(120,150,255,.14); max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.schip i { font-style: normal; color: var(--muted2); }
+.schip.ai { background: rgba(124,77,255,.22); }
+.schip.thinking { animation: blink 1s ease-in-out infinite; }
+.schip.none { background: none; padding-left: 0; color: var(--muted); }
+.schip .aib { margin-right: 5px; }
+.mv, .pick2 { position: relative; display: flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 11px; border-radius: 999px;
+  font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.mv::before, .pick2::before { content: ''; position: absolute; inset: -6px -2px; }
+.mv { background: var(--blue); color: #fff; }
+.mv svg.ic { width: 14px; height: 14px; stroke-width: 2.4; }
+.pick2 { background: rgba(255,255,255,.1); color: #dfe6ff; font-weight: 600; }
+.mv:active, .pick2:active { opacity: .7; }
+.sheet .opt.pick.sug { background: rgba(48,209,88,.10); }
+.tagp { margin-left: auto; font-size: 11px; font-weight: 700; color: var(--green); }
+
+/* ---------- Καθολική αναζήτηση ---------- */
+.results { display: flex; flex-direction: column; gap: 14px; }
+.results:empty { display: none; }
+.sgrp { display: flex; flex-direction: column; gap: 6px; animation: fadeUp .22s var(--ease); }
+.sgh { display: flex; justify-content: space-between; align-items: center; font-size: 12px; letter-spacing: .08em; text-transform: uppercase;
+  color: #8f9bbd; padding: 0 4px; text-shadow: 0 1px 4px rgba(0,0,0,.9); }
+.sgl { border-radius: 16px; overflow: hidden; background: var(--glass); border: .5px solid var(--glass-b);
+  -webkit-backdrop-filter: var(--glass-f); backdrop-filter: var(--glass-f); }
+.sgrp.ai .sgl { border-color: rgba(124,77,255,.35); }
+.sr { width: 100%; display: flex; align-items: center; gap: 11px; padding: 9px 12px; text-align: left; min-height: 52px; }
+.sr + .sr { border-top: .5px solid rgba(255,255,255,.07); }
+.sr:active { background: rgba(255,255,255,.06); }
+.srt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.srt b { font-size: 14px; font-weight: 600; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.srt > span { font-size: 11.5px; color: var(--muted2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+mark { background: rgba(255,214,10,.30); color: #fff6c2; border-radius: 3px; padding: 0 1px; }
+.sic { width: 32px; height: 32px; border-radius: 9px; flex: none; display: flex; align-items: center; justify-content: center;
+  background: rgba(120,150,255,.16); color: #bcd0ff; }
+.sic svg.ic { width: 16px; height: 16px; }
+.sic.note { background: rgba(255,214,10,.16); color: var(--yellow); }
+.sic.link { background: rgba(255,0,51,.18); color: #ff6b86; }
+.sth { width: 32px; height: 32px; border-radius: 9px; overflow: hidden; flex: none; }
+.sth img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sr .logo.sm { flex: none; }
+.smore { padding: 9px 12px; font-size: 12px; color: var(--muted2); border-top: .5px solid rgba(255,255,255,.07); }
+.aib { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: .02em; padding: 2px 6px; border-radius: 6px; line-height: 1.3;
+  background: linear-gradient(135deg, #7c4dff, #2979ff); color: #fff; text-transform: none; vertical-align: 1px; }
+.ai-wait { font-size: 12.5px; color: var(--muted2); padding: 2px 4px; animation: blink 1.4s ease-in-out infinite; }
+.empty.small { padding: 20px 16px; font-size: 15px; }
+
+/* ---------- «Ρώτα το αρχείο» ---------- */
+.asst { position: fixed; left: 0; right: 0; top: var(--vvt, 0px); height: var(--vvh, 100%); z-index: 45; display: flex; flex-direction: column;
+  padding: var(--sat) var(--sar) var(--sab) var(--sal); opacity: 0; transition: opacity .25s;
+  background: radial-gradient(120% 70% at 50% 26%, rgba(22,36,74,.94), rgba(2,4,10,.97) 70%);
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+.asst.open { opacity: 1; }
+.asst.closing { opacity: 0; pointer-events: none; }
+.asst-top { display: flex; align-items: center; height: 44px; padding: 0 6px; flex: none; }
+.asst-title { flex: 1; text-align: center; font-size: 17px; font-weight: 700; }
+.asst-orb { position: relative; width: min(52vw, 27vh); aspect-ratio: 1 / 1; margin: 4px auto 0; flex: none; cursor: pointer; }
+.asst-orb canvas { position: absolute; left: -10%; top: -10%; width: 120%; height: 120%; display: block; pointer-events: none; }
+.asst-orb::before { content: ''; position: absolute; inset: 14%; border-radius: 50%; box-shadow: 0 0 60px rgba(120,170,255,.32); transition: box-shadow .3s; }
+.asst-orb.listening { animation: orbPulse 1.1s ease-in-out infinite; }
+.asst-orb.listening::before { box-shadow: 0 0 70px rgba(255,120,150,.5); }
+.asst-orb.thinking { animation: orbPulse .7s ease-in-out infinite; }
+.asst-orb.thinking::before { box-shadow: 0 0 80px rgba(160,120,255,.55); }
+.asst-orb.speaking { animation: orbPulse 1.6s ease-in-out infinite; }
+@keyframes orbPulse { 50% { transform: scale(1.09); } }
+.asst-state { text-align: center; color: #a9b6d8; font-size: 13px; min-height: 18px; padding: 2px 20px 4px; flex: none; }
+.asst-log { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 8px 14px; display: flex; flex-direction: column; gap: 8px; }
+.bub { max-width: 86%; padding: 9px 12px; border-radius: 16px; font-size: 15px; line-height: 1.4; animation: fadeUp .22s var(--ease); }
+.bub .bt { white-space: pre-wrap; word-break: break-word; -webkit-user-select: text; user-select: text; }
+.bub.me { align-self: flex-end; background: var(--blue); border-bottom-right-radius: 5px; }
+.bub.ai { align-self: flex-start; background: rgba(44,48,62,.88); border: .5px solid var(--glass-b); border-bottom-left-radius: 5px; }
+.srcs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.src { font-size: 12px; font-weight: 700; padding: 0 11px; min-height: 30px; border-radius: 999px; background: rgba(120,150,255,.2); color: #cfe0ff; }
+.acts { display: flex; gap: 8px; margin-top: 10px; }
+.acts button { flex: 1; min-height: 42px; border-radius: 12px; font-weight: 700; font-size: 14px; padding: 0 8px; }
+.a-no { background: rgba(255,255,255,.1); }
+.a-yes { background: var(--blue); color: #fff; }
+.note-local { margin-top: 6px; font-size: 11px; color: var(--muted2); }
+.asst-tips { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 4px; }
+.tip { padding: 0 14px; min-height: 40px; border-radius: 999px; background: rgba(255,255,255,.08); border: .5px solid var(--glass-b); font-size: 14px; color: #dfe6ff; }
+.asst-in { flex: none; display: flex; gap: 8px; align-items: center; padding: 8px 12px 10px; }
+.asst-in input { flex: 1; min-width: 0; height: 44px; border-radius: 22px; border: .5px solid var(--glass-b); background: rgba(28,30,40,.92);
+  color: var(--text); padding: 0 16px; font-size: 16px; outline: none; -webkit-appearance: none; appearance: none; }
+.as-mic, .as-send { width: 44px; height: 44px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; color: #fff; }
+.as-mic { background: rgba(255,255,255,.12); }
+.as-send { background: var(--blue); }
+.as-mic:active, .as-send:active { opacity: .7; }

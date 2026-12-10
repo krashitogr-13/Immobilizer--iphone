@@ -24,7 +24,17 @@
     const reduce = w.matchMedia && w.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) < 820);
     const DPR = Math.min(w.devicePixelRatio || 1, mobile ? 1.25 : 1.5);
-    const SPC = sprite('235,242,255'), SPW = sprite('255,205,130'), SFC = soft('200,218,255'), SFW = soft('255,210,140');
+    const SPC0 = sprite('235,242,255'), SPW = sprite('255,205,130'), SFC0 = soft('200,218,255'), SFW = soft('255,210,140');
+    // απόχρωση του ιστού με το χρώμα της μάρκας (scene().tint = 'r,g,b' ή null)
+    let SPC = SPC0, SFC = SFC0, LINE = 'rgb(190,210,245)', tintKey = null;
+    const mixC = (a, b, k) => a.map((v, i) => Math.round(v + (b[i] - v) * k));
+    function setTint(t) {
+      if (t === tintKey) return; tintKey = t;
+      if (!t) { SPC = SPC0; SFC = SFC0; LINE = 'rgb(190,210,245)'; return; }
+      const c = String(t).split(',').map(Number);
+      SPC = sprite(mixC([235, 242, 255], c, .42).join(',')); SFC = soft(mixC([200, 218, 255], c, .6).join(','));
+      LINE = 'rgb(' + mixC([190, 210, 245], c, .45).join(',') + ')';
+    }
     let W = 0, H = 0, raf = 0, last = 0, lastF = 0, t0 = performance.now(), bgL = null, frames = 0;
     // ---- κόμβοι της ομίχλης
     const MAXN = 560; let N = 0;
@@ -111,7 +121,7 @@
         const sx = s.x, sy = s.y, dy = Math.max(40, sy - ey);
         const p = [sx, sy, sx + (h - .5) * 40, sy - dy * .5, ex + Math.sin(th) * dy * .42, ey + Math.cos(th) * dy * .42, ex, ey];
         const path = new Path2D(); path.moveTo(p[0], p[1]); path.bezierCurveTo(p[2], p[3], p[4], p[5], p[6], p[7]);
-        const warm = !!s.warm, col = warm ? '250,205,130' : '175,205,255';
+        const warm = !!s.warm, col = warm ? '250,205,130' : tintKey ? mixC([175, 205, 255], String(tintKey).split(',').map(Number), .5).join(',') : '175,205,255';
         const gr = ctx.createLinearGradient(sx, sy, ex, ey);
         gr.addColorStop(0, `rgba(${col},.22)`); gr.addColorStop(.5, `rgba(${col},.2)`); gr.addColorStop(1, `rgba(${col},.6)`);
         const o = keep.get(s.key);
@@ -127,6 +137,7 @@
       const dt = reduce ? 0 : Math.min(.1, lastF ? (now - lastF) / 1000 : .033); lastF = now;
       const t = reduce ? 0 : (now - t0) / 1000;
       let S = null; if (sceneFn) try { S = sceneFn(); } catch (e) { S = null; }
+      setTint(S && S.tint || null);
       if (S && S.ver !== ver) { ver = S.ver; buildFils(S); }
       const scroll = S ? S.scroll || 0 : 0;
       // εστίαση: η σφαίρα σε συντεταγμένες οθόνης· σβήνει όταν βγει από την οθόνη ή κρυφτεί
@@ -187,7 +198,7 @@
         const b = a < .16 ? 0 : a < .3 ? 1 : a < .48 ? 2 : 3, n = BN[b]; if (n >= BIN[b].length) continue;
         BIN[b][n] = i; BIN[b][n + 1] = j; BN[b] = n + 2;
       }
-      ctx.lineWidth = .8; ctx.strokeStyle = 'rgb(190,210,245)';
+      ctx.lineWidth = .8; ctx.strokeStyle = LINE;
       for (let b = 0; b < 4; b++) { if (!BN[b]) continue; ctx.beginPath(); const L = BIN[b];
         for (let q = 0; q < BN[b]; q += 2) { ctx.moveTo(X[L[q]], Y[L[q]]); ctx.lineTo(X[L[q + 1]], Y[L[q + 1]]); }
         ctx.globalAlpha = BA[b]; ctx.stroke(); }

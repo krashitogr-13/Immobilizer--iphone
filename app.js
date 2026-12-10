@@ -492,13 +492,16 @@ window.addEventListener('popstate', e => {
 });
 
 async function render() {
-  const key = route.view === 'brand' ? 'brand:' + route.id : 'home';
+  const key = route.view === 'brand' ? 'brand:' + route.id : route.view === 'inbox' ? 'inbox' : 'home';
+  const prevKey = shownKey;
   const changed = key !== shownKey;
   const keepY = window.scrollY;
   const old = urls; urls = [];
   stopSphere(); // η αρχική θα ξεκινήσει καινούργια· στις άλλες οθόνες δεν τρέχει
   stopMini();
+  bgTint = null;
   if (route.view === 'brand') await renderBrand(route.id);
+  else if (route.view === 'inbox') await renderInbox();
   else await renderHome();
   old.forEach(u => URL.revokeObjectURL(u)); // μετά τη νέα οθόνη, για να μην αναβοσβήνουν οι εικόνες
   const scr = $('#app .screen');
@@ -506,10 +509,14 @@ async function render() {
     if (scr && shownKey !== null) scr.classList.add(navDir === 'back' ? 'in-back' : 'in-fwd');
     window.scrollTo(0, key === 'home' && navDir === 'back' ? homeScroll : 0);
   } else window.scrollTo(0, keepY);
+  const wasBack = navDir === 'back';
   shownKey = key;
   navDir = 'fwd';
   onScroll();
   bgDirty();
+  if (changed && key === 'home' && prevKey && prevKey.startsWith('brand:')) {
+    if (wasBack && flipBackId === +prevKey.slice(6)) requestAnimationFrame(() => flipReturn()); else flipBackId = null;
+  }
 }
 
 /* μικρός τίτλος πάνω όταν κυλάει η σελίδα (όπως στο iOS) */
@@ -753,8 +760,11 @@ function startSphere() {
 }
 
 async function renderHome() {
-  const brands = await DB.all('brands');
-  const items = await DB.all('items');
+  const allBrands = await DB.all('brands');
+  const items = (await DB.all('items')).filter(notPending);
+  const inboxIdsSet = new Set(allBrands.filter(isInbox).map(b => b.id));
+  const brands = allBrands.filter(b => !inboxIdsSet.has(b.id)); // τα Εισερχόμενα δεν μπαίνουν στη σφαίρα/στο πλέγμα
+  const inboxN = items.filter(it => inboxIdsSet.has(it.brandId)).length;
   const stats = {};
   let P = 0, V = 0, A = 0, L = 0, N = 0;
   const used = {};
@@ -793,10 +803,11 @@ async function renderHome() {
     <div class="screen home">
     <div class="toprow">
       <button class="sync-pill" id="syncPill"><span class="dot"></span><span class="t"></span></button>
-      <button class="avatar" id="homeMore" aria-label="Ρυθμίσεις">${email ? esc(email[0].toLocaleUpperCase('el')) : svg('user')}</button>
+      <span class="tr-r"><button class="spark" id="askBtn" aria-label="Ρώτα το αρχείο">${svg('spark')}</button>
+      <button class="avatar" id="homeMore" aria-label="Ρυθμίσεις">${email ? esc(email[0].toLocaleUpperCase('el')) : svg('user')}</button></span>
     </div>
     <h1 class="large-title">Μάρκες</h1>
-    <label class="search">${svg('search')}<input id="search" type="search" placeholder="Αναζήτηση μάρκας ή σημείωσης" value="${esc(searchText)}" autocomplete="off" enterkeyhint="search"></label>
+    <label class="search">${svg('search')}<input id="search" type="search" placeholder="Αναζήτηση σε όλο το αρχείο" value="${esc(searchText)}" autocomplete="off" enterkeyhint="search"></label>
     ${!isStandalone() && isIOS() ? (inAppBrowser()
       ? `<div class="banner warn"><span class="bsq red">${svg('share')}</span>
       <span class="btext"><b>Άνοιξέ την στο Safari</b><span>Πάτα τις τρεις τελείες πάνω δεξιά → «Άνοιγμα στο Safari». Από εδώ δεν μπαίνει στην αρχική οθόνη.</span></span></div>`
@@ -805,9 +816,12 @@ async function renderHome() {
     ${showBanner ? `<div class="banner"><span class="bsq green">${svg('backup')}</span>
       <span class="btext"><b>${last ? `${days} μέρες χωρίς backup` : 'Δεν έχεις κάνει ποτέ backup'}</b><span>Κάνε ένα για να μη χαθεί τίποτα.</span></span>
       <button class="pill-btn" id="backupNow">Backup</button><button class="x-btn" id="backupLater" aria-label="Αργότερα">${svg('x')}</button></div>` : ''}
+    ${tiltBannerHtml()}
     <div id="clipBanner"></div>
+    ${inboxBarHtml(inboxN)}
     ${stripHtml(P + V + A + L, N)}
     ${heroHtml(favs, cntOf)}
+    <div class="results" id="results"></div>
     <div class="brand-grid" id="grid"></div>
     <div class="footnote">${esc(st)}</div>
   </div>
@@ -816,12 +830,16 @@ async function renderHome() {
   const grid = $('#grid');
   const draw = () => {
     const q = urlIn(searchText) ? '' : norm(searchText.trim());
-    const shown = brands.filter(b => !q || norm(b.name).includes(q) || norm(b.notes).includes(q) || norm((stats[b.id] || {}).text).includes(q));
+    // καθολική αναζήτηση: ομαδοποιημένα αποτελέσματα αντί για το πλέγμα
+    grid.classList.toggle('hidden', !!q);
+    drawSearch(q ? searchText : '', allBrands, items);
+    if (q) { grid.innerHTML = ''; return; }
+    const shown = brands;
     if (!shown.length) {
       grid.innerHTML = `<div class="empty">${brands.length ? 'Δεν βρέθηκε μάρκα.' : 'Δεν υπάρχουν μάρκες ακόμα.<br><span class="muted">Πάτα το + για να ξεκινήσεις.</span>'}</div>`;
       return;
     }
-    grid.innerHTML = shown.map(b => `<button class="brand-cell" data-id="${b.id}">
+    grid.innerHTML = shown.map(b => `<button class="brand-cell slab" data-id="${b.id}">
         ${logoHtml(b)}<span class="name">${esc(b.name)}</span><span class="count">${esc(itemsText((stats[b.id] || { n: 0 }).n, (stats[b.id] || { notes: 0 }).notes, true))}</span></button>`).join('');
   };
   const hero = $('#hero');
@@ -840,14 +858,8 @@ async function renderHome() {
   if (hero) {
     startSphere();
     drawHero();
-    hero.onclick = e => {
-      const c = e.target.closest('.fav');
-      if (c) return go({ view: 'brand', id: +c.dataset.id });
-      const r = $('#sphere').getBoundingClientRect(); // πάτημα στη σφαίρα → κύμα από το σημείο
-      if (sphere) sphere.ripple(e.clientX - r.left, e.clientY - r.top);
-    };
   }
-  grid.onclick = e => { const c = e.target.closest('.brand-cell'); if (c) go({ view: 'brand', id: +c.dataset.id }); };
+  homeExtras({ brands: allBrands, items });
   $('#search').oninput = e => { searchText = e.target.value; draw(); drawClip(); drawHero(); };
   $('#search').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
   $('#addBrand').onclick = newBrand;
@@ -878,6 +890,9 @@ function homeMenu() {
   const on = !!localStorage.getItem('lockPin');
   sheet(Sync.loggedIn() ? Sync.email() : null, [
     { icon: 'cloud', label: Sync.loggedIn() ? 'Συγχρονισμός' : 'Συγχρονισμός με το άλλο κινητό', fn: syncDialog },
+    { icon: 'spark', label: 'Ρώτα το αρχείο', fn: () => openAssistant() },
+    { icon: 'inbox', label: 'Εισερχόμενα', fn: () => go({ view: 'inbox' }) },
+    { icon: 'tilt', label: TiltFX.on ? 'Κίνηση με κλίση: Ενεργή' : 'Κίνηση με κλίση: Ανενεργή', fn: tiltToggle },
     { icon: on ? 'lock' : 'unlock', label: on ? 'Κλείδωμα: Ενεργό' : 'Κλείδωμα: Ανενεργό', fn: lockSettings },
     { icon: 'link', label: 'Βάλε σύνδεσμο από το πρόχειρο', fn: pasteLinkFromClipboard },
     { icon: 'backup', label: 'Αντίγραφο ασφαλείας (backup)', fn: exportBackup },
@@ -896,7 +911,7 @@ window.addEventListener('resize', () => segFix && segFix());
 /** Η παλιά (μία) σημείωση της μάρκας, ως καρφιτσωμένη κάρτα σημείωσης. */
 const PIN_ID = -1;
 function pinnedNote(b) {
-  return b.notes && b.notes.trim() ? { id: PIN_ID, pinned: true, type: 'note', note: b.notes, date: b.updated || b.created || Date.now() } : null;
+  return b.notes && b.notes.trim() ? { id: PIN_ID, pinned: true, brandId: b.id, type: 'note', note: b.notes, date: b.updated || b.created || Date.now() } : null;
 }
 
 async function ringOf(id) {
@@ -912,8 +927,11 @@ async function ringOf(id) {
 async function renderBrand(id) {
   const b = await DB.get('brands', id);
   if (!b) return go({ view: 'home' }, false);
+  if (isInbox(b)) { route = { view: 'inbox' }; history.replaceState(route, ''); return renderInbox(); }
+  await ensureBrandColor(b);
   const halo = await ringOf(id);
-  const items = (await DB.byBrand(id)).sort((x, y) => y.id - x.id);
+  const items = (await DB.byBrand(id)).filter(notPending).sort((x, y) => y.id - x.id);
+  bgTint = rgbOf(lighter(brandHex(b))).join(',');
   const pin = pinnedNote(b);
   const list = pin ? [pin, ...items] : items; // η σημείωση της μάρκας πάντα πρώτη
   const has = { all: 1, note: 1 };
@@ -930,7 +948,7 @@ async function renderBrand(id) {
       <div class="nav-actions"><button class="nav-icon" id="shareAll" aria-label="Κοινοποίηση">${svg('share')}</button>
         <button class="nav-icon" id="bMore" aria-label="Περισσότερα">${svg('more')}</button></div>
     </div>
-    <div class="screen brand">
+    <div class="screen brand" style="${brandVars(b)}">
     <div class="bhead">
       <button class="logo-btn halo-${halo}" id="logoBtn" aria-label="Αλλαγή λογότυπου">${logoHtml(b, 'logo lg')}<span class="badge">${svg('camera')}</span></button>
       <div class="texts"><h1>${esc(b.name)}</h1><div class="sub">${esc(itemsText(list.length - nNotes, nNotes))}</div></div>
@@ -950,7 +968,7 @@ async function renderBrand(id) {
 
   $('#back').onclick = () => history.length > 1 && history.state && history.state.view === 'brand' ? history.back() : go({ view: 'home' });
   $('#logoBtn').onclick = () => logoMenu(id);
-  if (window.SphereBG && SphereBG.mini) try { mini = SphereBG.mini($('#miniSphere'), { warm: halo === 'gold' ? true : halo === 'silver' ? false : null }); } catch (e) { mini = null; }
+  if (window.SphereBG && SphereBG.mini) try { mini = SphereBG.mini($('#miniSphere'), { warm: halo === 'gold' ? true : halo === 'silver' ? false : null, rgb: rgbOf(pastel(brandHex(b))) }); } catch (e) { mini = null; }
   $('#shareAll').onclick = () => shareBrand(b, list);
   $('#bMore').onclick = () => sheet(b.name, [
     { icon: 'tag', label: 'Αλλαγή λογότυπου', fn: () => logoMenu(id) },
@@ -1012,7 +1030,7 @@ function waveSvg(seed) {
 /** Κάρτα σημείωσης (κίτρινη, με το κείμενο). */
 function noteCardHtml(it) {
   const day = shortDay(it.date || it.created || Date.now());
-  return `<div class="tile note ${it.pinned ? 'pinned' : ''}" data-id="${it.id}" role="button" tabindex="0">
+  return `<div class="tile note slab ${it.pinned ? 'pinned' : ''}" data-id="${it.id}" role="button" tabindex="0">
     <div class="nbody"><div class="ntop">${svg('note')}<span class="nbadge">ΣΗΜΕΙΩΣΗ</span>${it.pinned ? `<span class="npin">${svg('pin')}Μάρκα</span>` : ''}</div>
       <div class="ntext">${esc((it.note || '').trim())}</div></div>
     <div class="cap"><span class="m">Σημείωση · ${esc(day)}</span></div></div>`;
@@ -1029,7 +1047,7 @@ function cardHtml(it) {
     const img = it.thumb ? `<img class="th" src="${blobUrl(it.thumb)}" alt="">` : svg(kind === 'video' ? 'videocam' : 'photo');
     const pill = kind === 'video' ? `<span class="vpill">${svg('play')}${it.duration ? `<span>${fmtDur(it.duration)}</span>` : ''}</span>` : '';
     const cap = caption ? `<span class="ocap"><span>${esc(caption)}</span></span>` : '';
-    return `<div class="tile media ${kind} ${caption ? 'captioned' : ''}" data-id="${it.id}" role="button" tabindex="0" aria-label="${kind === 'video' ? 'Βίντεο' : 'Φωτογραφία'}">
+    return `<div class="tile media slab ${kind} ${caption ? 'captioned' : ''}" data-id="${it.id}" role="button" tabindex="0" aria-label="${kind === 'video' ? 'Βίντεο' : 'Φωτογραφία'}">
     <div class="thumbbox">${img}${cap}${pill}</div></div>`;
   }
   let thumb, title, meta;
@@ -1043,7 +1061,7 @@ function cardHtml(it) {
     title = note || 'Φωνητική σημείωση';
     meta = `Ήχος${it.duration ? ' · ' + fmtDur(it.duration) : ''} · ${day}`;
   }
-  return `<div class="tile ${kind}" data-id="${it.id}" role="button" tabindex="0">
+  return `<div class="tile slab ${kind}" data-id="${it.id}" role="button" tabindex="0">
     <div class="thumbbox">${thumb}</div>
     <div class="cap"><span class="t ${note || kind === 'link' ? '' : 'dim'}">${esc(title)}</span><span class="m">${esc(meta)}</span></div></div>`;
 }
@@ -1087,7 +1105,7 @@ function tileMenu(it, brand) {
       { icon: 'share', label: 'Κοινοποίηση συνδέσμου', fn: () => shareData({ text: it.url, title: it.title || '' }) },
       { icon: 'copy', label: 'Αντιγραφή συνδέσμου', fn: () => copyText(it.url) },
       { icon: 'edit', label: 'Αλλαγή τίτλου', fn: () => dialog({ title: 'Τίτλος βίντεο', fields: [{ id: 't', value: it.title || '' }], buttons: [cancelBtn, { label: 'Αποθήκευση', fn: async v => { it.title = v.t.trim(); await DB.put('items', it); render(); } }] }) },
-      { icon: 'trash', label: 'Διαγραφή', danger: true, fn: () => confirmBox('Διαγραφή συνδέσμου;', 'Διαγραφή', async () => { await deleteItem(it.id); render(); }) },
+      { icon: 'trash', label: 'Διαγραφή', danger: true, fn: () => confirmBox('Να διαγραφεί ο σύνδεσμος;', 'Διαγραφή', () => softDelete(it, { label: 'Ο σύνδεσμος διαγράφηκε' })) },
     ]);
   }
   const what = it.type === 'photo' ? 'φωτογραφίας' : it.type === 'video' ? 'βίντεο' : 'φωνητικής σημείωσης';
@@ -1103,7 +1121,7 @@ function tileMenu(it, brand) {
     opts.push({ icon: 'tag', label: 'Ορισμός ως λογότυπο', fn: async () => { await setLogo(brand.id, await DB.get('files', it.id)); toast('Ορίστηκε ως λογότυπο'); render(); } });
   }
   opts.push({ icon: 'share', label: 'Κοινοποίηση', fn: () => shareItem(it) });
-  opts.push({ icon: 'trash', label: `Διαγραφή ${what}`, danger: true, fn: () => confirmBox(`Διαγραφή ${what};`, 'Διαγραφή', async () => { await deleteItem(it.id); render(); }) });
+  opts.push({ icon: 'trash', label: `Διαγραφή ${what}`, danger: true, fn: () => confirmBox(`Διαγραφή ${what};`, 'Διαγραφή', () => softDelete(it, { label: 'Διαγράφηκε' })) });
   sheet(head, opts);
 }
 
@@ -1117,6 +1135,7 @@ function noteEditor({ brand, item, draft }) {
   ov.innerHTML = `<div class="backdrop"><div class="sheet note-sheet" role="dialog" aria-label="Σημείωση">
     <div class="nbar"><button class="nb-btn" id="neCancel">Άκυρο</button>
       <div class="nb-title">${isNew ? 'Νέα σημείωση' : 'Σημείωση'}</div>
+      ${isNew ? '' : `<button class="nb-trash" id="neTrash" aria-label="Διαγραφή σημείωσης">${svg('trash')}</button>`}
       <button class="nb-btn strong" id="neSave">${isNew ? 'Προσθήκη' : 'Τέλος'}</button></div>
     <div class="nmeta">${item && item.pinned ? svg('pin') : svg('note')}<span>${esc(when)}</span></div>
     <textarea id="neText" class="note-ed" placeholder="Γράψε τη σημείωση… (π.χ. Τσιπ ID48, λάμα SIP22, OBD με …)">${esc(draft != null ? draft : isNew ? '' : item.note || '')}</textarea>
@@ -1159,6 +1178,7 @@ function noteEditor({ brand, item, draft }) {
   if (!isNew) {
     $('#neCopy').onclick = () => copyText(ta.value.trim());
     $('#neDel').onclick = () => { closeOverlay(); confirmDeleteNote(brand, item); };
+    $('#neTrash').onclick = () => { closeOverlay(); confirmDeleteNote(brand, item); };
   }
   // νέα σημείωση: εστίαση αμέσως (μέσα στο ίδιο άγγιγμα), αλλιώς το iOS δεν ανοίγει το πληκτρολόγιο.
   // υπάρχουσα: πρώτα φαίνεται όλο το κείμενο· ένα άγγιγμα σε αυτό ανοίγει το πληκτρολόγιο.
@@ -1168,14 +1188,7 @@ function noteEditor({ brand, item, draft }) {
   }
 }
 function confirmDeleteNote(brand, item) {
-  confirmBox(item.pinned ? 'Διαγραφή της σημείωσης της μάρκας;' : 'Διαγραφή σημείωσης;', 'Διαγραφή', async () => {
-    if (item.pinned) {
-      const b = await DB.get('brands', brand.id);
-      if (b) { b.notes = null; await DB.put('brands', b); }
-    } else await deleteItem(item.id);
-    toast('Η σημείωση διαγράφηκε');
-    render();
-  });
+  confirmBox('Να διαγραφεί η σημείωση;', 'Διαγραφή', () => softDelete(Object.assign({}, item, { brandId: item.brandId || brand.id }), { label: 'Η σημείωση διαγράφηκε' }));
 }
 function editNote(it, after) {
   const btns = [cancelBtn];
@@ -1443,7 +1456,7 @@ async function openPhotoViewer(start, photos) {
   $('#vMore').onclick = () => sheet(null, [
     { icon: 'tag', label: 'Ορισμός ως λογότυπο', fn: async () => { await setLogo(cur().brandId, await DB.get('files', cur().id)); toast('Ορίστηκε ως λογότυπο'); } },
     { icon: 'trash', label: 'Διαγραφή', danger: true, fn: () => confirmBox('Διαγραφή αυτής της φωτογραφίας;', 'Διαγραφή', async () => {
-        await deleteItem(cur().id);
+        softDelete(cur(), { label: 'Η φωτογραφία διαγράφηκε' });
         photos.splice(idx, 1);
         if (!photos.length) return history.back();
         idx = Math.min(idx, photos.length - 1); show();
@@ -1480,7 +1493,7 @@ async function openMediaViewer(it) {
   $('#dateChip').onclick = () => editDate(it, () => fillInfo(it));
   $('#mShare').onclick = () => shareItem(it);
   $('#mMore').onclick = () => sheet(null, [
-    { icon: 'trash', label: 'Διαγραφή', danger: true, fn: () => confirmBox(isAudio ? 'Διαγραφή φωνητικής σημείωσης;' : 'Διαγραφή βίντεο;', 'Διαγραφή', async () => { await deleteItem(it.id); history.back(); }) },
+    { icon: 'trash', label: 'Διαγραφή', danger: true, fn: () => confirmBox(isAudio ? 'Διαγραφή φωνητικής σημείωσης;' : 'Διαγραφή βίντεο;', 'Διαγραφή', async () => { softDelete(it, { label: 'Διαγράφηκε' }); history.back(); }) },
   ]);
 
   if (isAudio) {
@@ -1979,9 +1992,9 @@ function syncDialog() {
     const last = t ? new Date(t).toLocaleString('el-GR') : 'ποτέ';
     return dialog({
       title: 'Συγχρονισμός',
-      msg: `Λογαριασμός: ${Sync.email()}\nΤελευταίος συγχρονισμός: ${last}\n\nΌ,τι προσθέτεις ή σβήνεις εδώ εμφανίζεται αυτόματα και στο Android (και αντίστροφα), όταν υπάρχει ίντερνετ.` + (Sync.lastError ? '\n\n' + Sync.lastError : ''),
+      msg: `Λογαριασμός: ${Sync.email()}\nΤελευταίος συγχρονισμός: ${last}\n\nΌ,τι προσθέτεις ή σβήνεις εδώ εμφανίζεται αυτόματα και στο Android (και αντίστροφα), όταν υπάρχει ίντερνετ.\nΆμεσος συγχρονισμός: ${RT.status}` + (Sync.lastError ? '\n\n' + Sync.lastError : ''),
       buttons: [
-        { label: 'Αποσύνδεση', cls: 'left', fn: () => { Sync.logout(); toast('Αποσυνδέθηκες (τα αρχεία μένουν στο κινητό)', 3000); } },
+        { label: 'Αποσύνδεση', cls: 'left', fn: () => { RT.stop('Ανενεργός'); Sync.logout(); toast('Αποσυνδέθηκες (τα αρχεία μένουν στο κινητό)', 3000); } },
         { label: 'Κλείσιμο' },
         { label: 'Συγχρονισμός τώρα', fn: async () => { toast('Συγχρονισμός…', 20000); const m = await Sync.now(true); if (m) toast(m, 3000); } },
       ]
@@ -2005,6 +2018,7 @@ async function doLogin(v, signup) {
     toast('Συνδέθηκες. Συγχρονισμός… (την πρώτη φορά ανεβαίνουν όλα, θέλει λίγη ώρα)', 20000);
     const m = await Sync.now(true);
     if (m) toast(m, 3000);
+    RT.start();
   } catch (e) { toast(e.message || String(e), 4000); }
 }
 
@@ -2235,6 +2249,7 @@ function bgScene() {
     try { scSrc = T && !locked ? bgSources(st) : []; } catch (e) { scSrc = []; }
     if (T) { scLast.x = T.x; scLast.y = T.y; scLast.r = T.r; scLast.wide = T.wide; }
   }
+  scOut.tint = locked ? null : bgTint;
   scOut.ver = scVer; scOut.scroll = st; scOut.target = T; scOut.sources = scSrc; scOut.la = la;
   return scOut;
 }
@@ -2260,7 +2275,7 @@ function startBg() {
 window.__immoDebug.bg = () => fbg;
 
 /* ======================= Εκκίνηση ======================= */
-(async function boot() {
+async function boot() {
   try {
     await DB.open();
   } catch (e) {
@@ -2269,14 +2284,40 @@ window.__immoDebug.bg = () => fbg;
   }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
   await seedIfNeeded();
+  introLogos().catch(() => { });
   if (lockOn()) showLock();
+  // από το Web Share Target (service worker) ή συντόμευση → κατευθείαν στα Εισερχόμενα
+  const qs = new URLSearchParams(location.search);
+  if (qs.has('inbox') || qs.has('shared')) { route = { view: 'inbox' }; history.replaceState(null, '', location.pathname); if (qs.get('shared') === 'err') setTimeout(() => toast('Η κοινοποίηση δεν αποθηκεύτηκε', 3000), 2800); }
   history.replaceState(route, '');
   await render();
+  introTarget();
+  fixSharedThumbs();
+  TiltFX.start();
+  RT.start();
   requestAnimationFrame(() => setTimeout(startBg, 60));
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
   if (!localStorage.getItem('autoLogosDone') && navigator.onLine) fetchLogos(true);
   Sync.now();
   window.addEventListener('online', () => Sync.now());
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && route.view === 'home') checkClipboard(); });
-  setInterval(() => { if (!document.hidden) Sync.now(); }, 10000); // έλεγχος για αλλαγές κάθε 10"
-})();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && route.view === 'home') { checkClipboard(); offerPaste(); fixSharedThumbs(); } });
+  window.addEventListener('focus', () => setTimeout(offerPaste, 300));
+  setInterval(() => { if (!document.hidden) Sync.now(); }, 10000); // εφεδρεία: έλεγχος για αλλαγές κάθε 10" (το Realtime φέρνει τις αλλαγές αμέσως)
+}
+/* λογότυπα για την εισαγωγή: πρώτα της σφαίρας, μετά όσα άλλα έχουν λογότυπο */
+async function introLogos() {
+  if (!window.Intro || !Intro.running) return;
+  const brands = (await DB.all('brands')).filter(b => !isInbox(b) && b.logo), used = {};
+  for (const it of await DB.all('items')) used[it.brandId] = (used[it.brandId] || 0) + 1;
+  brands.sort((a, b) => (used[b.id] || 0) - (used[a.id] || 0));
+  const imgs = await Promise.all(brands.slice(0, 8).map(b => loadImage(b.logo).catch(() => null)));
+  Intro.logos(imgs);
+}
+function introTarget() {
+  if (!window.Intro || !Intro.running) return;
+  const c = $('#sphere'), h = $('#hero');
+  if (!c || !h || h.classList.contains('off')) return;
+  const r = c.getBoundingClientRect();
+  if (r.width) Intro.target(r.left + r.width / 2, r.top + r.height / 2, Math.min(r.width, r.height) * .40);
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else setTimeout(boot);

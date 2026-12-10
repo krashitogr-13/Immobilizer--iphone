@@ -388,7 +388,7 @@
       const y = 1 - 2 * (i + .5) / N, rr = Math.sqrt(1 - y * y), th = i * ga;
       nodes.push({ x: Math.cos(th) * rr, y: y, z: Math.sin(th) * rr, big: r() < .12, tw: r() * 6.28 });
     }
-    const col = opts.warm === true ? [255, 210, 140] : opts.warm === false ? [228, 236, 255] : [210, 222, 250];
+    const col = Array.isArray(opts.rgb) ? opts.rgb : opts.warm === true ? [255, 210, 140] : opts.warm === false ? [228, 236, 255] : [210, 222, 250];
     let raf = 0, last = 0, stopped = false, visible = true, W = 0, H = 0, io = null;
     const t0 = performance.now();
     function size() { W = canvas.clientWidth; H = canvas.clientHeight; if (W && H) { canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR); } }
