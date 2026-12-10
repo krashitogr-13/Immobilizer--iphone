@@ -563,9 +563,18 @@ async function fixSharedThumbs() {
   for (const it of await DB.all('items')) {
     if (!it.needThumb) continue;
     try {
-      const f = await DB.get('files', it.id);
+      let f = await DB.get('files', it.id);
       if (f) {
-        if (it.type === 'photo') { it.thumb = await resizeBlob(f, 400); it.date = (await exifDate(f)) || it.date; }
+        // σωστό είδος από το περιεχόμενο + HEIC → JPEG (ο service worker δεν έχει canvas)
+        const det = await detectFile(new File([f], it.name || '', { type: f.type || it.mime || '' }));
+        if (det.sure || !it.type) it.type = det.kind;
+        const shot = it.type === 'photo' ? await exifDate(f) : null;
+        if (!it.uploaded) {
+          const nf = await normalizeFile(f instanceof File ? f : new File([f], it.name || '', { type: f.type || '' }), det);
+          if (nf !== f && (nf.type !== f.type || nf.size !== f.size)) { await DB.rawPut('files', nf, it.id); f = nf; it.file = null; }
+          it.mime = f.type || det.mime; it.name = f.name || it.name;
+        }
+        if (it.type === 'photo') { it.date = shot || it.date; it.thumb = await resizeBlob(f, 400); }
         else if (it.type === 'video') { const v = await videoInfo(f); it.thumb = v.thumb; it.duration = v.duration; }
       }
     } catch (e) { }

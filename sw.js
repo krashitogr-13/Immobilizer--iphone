@@ -1,6 +1,6 @@
 // Κρατάει την εφαρμογή στο iPhone για να ανοίγει χωρίς ίντερνετ.
-const VERSION = 'immobilizer-v13';
-const SHELL = ['./', 'index.html', 'app.css?v=9', 'intro.js?v=1', 'bg.js?v=3', 'sphere.js?v=3', 'app.js?v=12', 'features.js?v=1', 'jszip.min.js', 'manifest.webmanifest',
+const VERSION = 'immobilizer-v14';
+const SHELL = ['./', 'index.html', 'app.css?v=10', 'intro.js?v=1', 'bg.js?v=3', 'sphere.js?v=3', 'app.js?v=13', 'features.js?v=2', 'jszip.min.js', 'manifest.webmanifest',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 const RUNTIME = 'immobilizer-runtime'; // OCR & λογότυπα
 const INBOX = 'Εισερχόμενα';
@@ -39,7 +39,37 @@ function openDb() {
 }
 const done = tx => new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error); });
 const reqP = q => new Promise((res, rej) => { q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
-const kindOf = t => (t || '').startsWith('video/') ? 'video' : (t || '').startsWith('audio/') ? 'audio' : 'photo';
+/* Είδος αρχείου: η «υπογραφή» (πρώτα bytes) όταν είναι σίγουρη, αλλιώς MIME, αλλιώς κατάληξη. Το iPhone δίνει συχνά HEIC χωρίς τύπο. */
+const EXT_KIND = { heic: 'photo', heif: 'photo', hif: 'photo', jpg: 'photo', jpeg: 'photo', png: 'photo', webp: 'photo', gif: 'photo', avif: 'photo',
+  mov: 'video', mp4: 'video', m4v: 'video', webm: 'video', '3gp': 'video', m4a: 'audio', mp3: 'audio', aac: 'audio', wav: 'audio', ogg: 'audio', amr: 'audio' };
+const EXT_MIME = { heic: 'image/heic', heif: 'image/heif', hif: 'image/heif', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif',
+  avif: 'image/avif', mov: 'video/quicktime', mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', '3gp': 'video/3gpp', m4a: 'audio/mp4', mp3: 'audio/mpeg',
+  aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', amr: 'audio/amr' };
+const kindOfMime = t => (t || '').startsWith('image/') ? 'photo' : (t || '').startsWith('video/') ? 'video' : (t || '').startsWith('audio/') ? 'audio' : '';
+async function sniff(f) {
+  const b = new Uint8Array(await f.slice(0, 64).arrayBuffer()), a = (o, n) => String.fromCharCode(...b.subarray(o, o + n));
+  if (b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) return ['photo', 'image/jpeg'];
+  if (b[0] === 0x89 && a(1, 3) === 'PNG') return ['photo', 'image/png'];
+  if (a(0, 4) === 'GIF8') return ['photo', 'image/gif'];
+  if (a(0, 4) === 'RIFF' && a(8, 4) === 'WEBP') return ['photo', 'image/webp'];
+  if (a(4, 4) === 'ftyp') {
+    const m = a(8, 4);
+    if (['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx', 'mif1', 'msf1', 'heif'].includes(m)) return ['photo', m === 'mif1' || m === 'heif' ? 'image/heif' : 'image/heic'];
+    if (m === 'avif') return ['photo', 'image/avif'];
+    if (m === 'qt  ') return ['video', 'video/quicktime'];
+    if (m === 'M4A ') return ['audio', 'audio/mp4'];
+  }
+  return null;
+}
+async function detect(f) {
+  let s = null; try { s = await sniff(f); } catch (e) { }
+  const t = String(f.type || '').toLowerCase(), k = kindOfMime(t);
+  if (s && s[0] !== k) return s;
+  if (k) return [k, t];
+  const n = String(f.name || '').toLowerCase(), e = n.includes('.') ? n.slice(n.lastIndexOf('.') + 1) : '';
+  if (EXT_KIND[e]) return [EXT_KIND[e], EXT_MIME[e]];
+  return ['photo', ''];
+}
 
 async function storeShare(form) {
   const db = await openDb();
@@ -58,11 +88,12 @@ async function storeShare(form) {
   const files = form.getAll('files').filter(f => f && typeof f === 'object' && f.size > 0);
   let n = 0;
   for (const f of files) {
+    const [kind, mime] = await detect(f);
     const t = db.transaction(['items', 'files'], 'readwrite');
-    const item = { brandId, type: kindOf(f.type), note: [title, text].filter(Boolean).join('\n').slice(0, 2000), created: now + n, date: now, mime: f.type || '',
+    const item = { brandId, type: kind, note: [title, text].filter(Boolean).join('\n').slice(0, 2000), created: now + n, date: now, mime: mime || f.type || '',
       name: f.name || '', duration: 0, thumb: null, needThumb: 1, uid: uid(), updated: now + n, dirty: 1, fresh: 1 };
     const id = await reqP(t.objectStore('items').put(item));
-    t.objectStore('files').put(f, id);
+    t.objectStore('files').put(mime && mime !== f.type ? new File([f], f.name || 'file', { type: mime }) : f, id);
     await done(t); n++;
   }
   if (url || (!files.length && (text || title))) {

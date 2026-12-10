@@ -695,3 +695,10 @@ mark { background: rgba(255,214,10,.30); color: #fff6c2; border-radius: 3px; pad
 .as-mic { background: rgba(255,255,255,.12); }
 .as-send { background: var(--blue); }
 .as-mic:active, .as-send:active { opacity: .7; }
+
+/* «Δεν ανέβηκε ακόμα» — μικρό σύννεφο με γραμμή στη γωνία της κάρτας */
+.unsync { position: absolute; left: 7px; top: 7px; z-index: 2; width: 22px; height: 22px; border-radius: 11px; display: flex; align-items: center; justify-content: center;
+  background: rgba(0,0,0,.55); color: #fff; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); pointer-events: none; }
+.unsync svg.ic { width: 13px; height: 13px; }
+.unsync.err { background: rgba(200,40,40,.85); }
+.tile.note .unsync { left: auto; right: 7px; top: auto; bottom: 7px; }

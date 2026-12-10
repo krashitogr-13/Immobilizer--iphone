@@ -163,10 +163,14 @@ async function ensureBrand(){
   if(r.code>=400)throw new Error('Δεν δημιουργήθηκε η μάρκα ('+r.code+')');
   return u;
 }
-function kindOf(t){t=t||'';return t.startsWith('video/')?'video':t.startsWith('audio/')?'audio':'photo'}
+const XK={heic:'photo',heif:'photo',jpg:'photo',jpeg:'photo',png:'photo',webp:'photo',gif:'photo',mov:'video',mp4:'video',m4v:'video',webm:'video','3gp':'video',m4a:'audio',mp3:'audio',aac:'audio',wav:'audio',ogg:'audio'};
+const XM={heic:'image/heic',heif:'image/heif',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',mov:'video/quicktime',mp4:'video/mp4',m4v:'video/mp4',webm:'video/webm','3gp':'video/3gpp',m4a:'audio/mp4',mp3:'audio/mpeg',aac:'audio/aac',wav:'audio/wav',ogg:'audio/ogg'};
+const xOf=n=>String(n||'').includes('.')?String(n).split('.').pop().toLowerCase():'';
+// MIME, αλλιώς κατάληξη (π.χ. HEIC χωρίς τύπο), αλλιώς φωτογραφία
+function kindOf(t,n){t=t||'';return t.startsWith('image/')?'photo':t.startsWith('video/')?'video':t.startsWith('audio/')?'audio':(XK[xOf(n)]||'photo')}
 function extOf(f){return EXT[f.type]||(f.name.includes('.')?f.name.split('.').pop().toLowerCase():'jpg')}
 function mediaDuration(f){return new Promise(res=>{
-  const k=kindOf(f.type);if(k==='photo')return res(0);
+  const k=kindOf(f.type,f.name);if(k==='photo')return res(0);
   const el=document.createElement(k==='video'?'video':'audio');el.preload='metadata';
   const url=URL.createObjectURL(f);let done=false;
   const fin=d=>{if(done)return;done=true;URL.revokeObjectURL(url);res(d)};
@@ -176,9 +180,9 @@ function mediaDuration(f){return new Promise(res=>{
 
 async function uploadOne(brandUid,f,note,ui){
   const tok=await token(),me=sess.user,now=Date.now(),u=uid();
-  const kind=kindOf(f.type),ext=extOf(f);
+  const kind=kindOf(f.type,f.name),ext=extOf(f);
   const name=(kind==='video'?'VID_':kind==='audio'?'AUD_':'IMG_')+u+'.'+ext;
-  const mime=f.type||'application/octet-stream';
+  const mime=f.type||XM[xOf(f.name)]||'application/octet-stream';
   ui.bar.style.width='20%';
   const up=await http('POST','/storage/v1/object/files/'+me+'/'+encodeURIComponent(name),{body:f,type:mime,tok,prefer:null});
   if(up.code>=400){const r2=await http('PUT','/storage/v1/object/files/'+me+'/'+encodeURIComponent(name),{body:f,type:mime,tok});if(r2.code>=400)throw new Error('ανέβασμα '+r2.code);}

@@ -23,6 +23,7 @@ const ICONS = {
   backup: 'M12 3v12M7 10l5 5 5-5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2',
   restore: 'M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3v5h5',
   cloud: 'M17.5 19H8a6 6 0 1 1 5.7-8h1.8a4 4 0 0 1 2 8',
+  cloudOff: 'M2 2l20 20M5.8 5.8A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.3-.2M21.5 16.5A4.5 4.5 0 0 0 17.5 10h-1.8A7 7 0 0 0 10 5.1',
   globe: 'M12 2.5a9.5 9.5 0 1 0 0 19a9.5 9.5 0 1 0 0-19zM2.5 12h19M12 2.5c2.5 2.6 3.8 5.8 3.8 9.5s-1.3 6.9-3.8 9.5c-2.5-2.6-3.8-5.8-3.8-9.5s1.3-6.9 3.8-9.5z',
   phone: 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2',
   trash: 'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6',
@@ -180,6 +181,18 @@ DB.put = async (s, v, k) => {
   if (s === 'brands' || s === 'items' || s === 'files') Sync.kick();
   return res;
 };
+/** Νέο στοιχείο ΚΑΙ το αρχείο του σε μία συναλλαγή: ο συγχρονισμός δεν βλέπει ποτέ στοιχείο χωρίς αρχείο. */
+DB.putItemWithFile = (v, file) => new Promise((res, rej) => {
+  if (!v.uid) { v.uid = newUid(); v.fresh = 1; }
+  v.updated = Date.now(); v.dirty = 1;
+  const tx = DB.db.transaction(['items', 'files'], 'readwrite');
+  let id;
+  const q = tx.objectStore('items').put(v);
+  q.onsuccess = () => { id = q.result; tx.objectStore('files').put(file, id); };
+  tx.oncomplete = () => { Sync.kick(); res(id); };
+  tx.onerror = () => rej(tx.error);
+  tx.onabort = () => rej(tx.error);
+});
 DB.del = async (s, k) => {
   if (s === 'brands' || s === 'items') {
     const old = await DB.get(s, k);
@@ -322,30 +335,111 @@ async function setLogo(brandId, blob) {
   await DB.put('brands', b);
 }
 
-function kindOf(type) {
-  type = type || '';
-  return type.startsWith('video/') ? 'video' : type.startsWith('audio/') ? 'audio' : 'photo';
+/* ---------- Είδος αρχείου: MIME → κατάληξη → «υπογραφή» (πρώτα bytes) ----------
+   Το iPhone δίνει συχνά HEIC χωρίς τύπο ('') ή με 'image/heic'· η υπογραφή του περιεχομένου έχει τον τελευταίο λόγο
+   όταν είναι σίγουρη (π.χ. ένα HEIC/JPEG δεν γίνεται ποτέ «βίντεο»). */
+const EXT_KIND = { heic: 'photo', heif: 'photo', hif: 'photo', jpg: 'photo', jpeg: 'photo', png: 'photo', webp: 'photo', gif: 'photo', avif: 'photo',
+  mov: 'video', mp4: 'video', m4v: 'video', webm: 'video', '3gp': 'video', m4a: 'audio', mp3: 'audio', aac: 'audio', wav: 'audio', ogg: 'audio', amr: 'audio' };
+const EXT_MIME = { heic: 'image/heic', heif: 'image/heif', hif: 'image/heif', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif',
+  avif: 'image/avif', mov: 'video/quicktime', mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', '3gp': 'video/3gpp', m4a: 'audio/mp4', mp3: 'audio/mpeg',
+  aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', amr: 'audio/amr' };
+const extOf = n => { n = String(n || '').toLowerCase(); const i = n.lastIndexOf('.'); return i < 0 ? '' : n.slice(i + 1); };
+const kindOfMime = t => { t = String(t || '').toLowerCase(); return t.startsWith('image/') ? 'photo' : t.startsWith('video/') ? 'video' : t.startsWith('audio/') ? 'audio' : ''; };
+/** Γρήγορη (συγχρονη) εκτίμηση: MIME, αλλιώς κατάληξη, αλλιώς φωτογραφία. */
+function kindOf(type, name) { return kindOfMime(type) || EXT_KIND[extOf(name)] || 'photo'; }
+
+/** Διαβάζει τα πρώτα bytes. → { kind, mime, sure } ή null */
+async function sniffBlob(blob) {
+  if (!blob || !blob.size) return null;
+  const buf = new Uint8Array(await blob.slice(0, 512 * 1024).arrayBuffer());
+  const asc = (o, n) => String.fromCharCode(...buf.subarray(o, o + n));
+  if (buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF) return { kind: 'photo', mime: 'image/jpeg', sure: true };
+  if (buf[0] === 0x89 && asc(1, 3) === 'PNG') return { kind: 'photo', mime: 'image/png', sure: true };
+  if (asc(0, 4) === 'GIF8') return { kind: 'photo', mime: 'image/gif', sure: true };
+  if (asc(0, 4) === 'RIFF' && asc(8, 4) === 'WEBP') return { kind: 'photo', mime: 'image/webp', sure: true };
+  if (asc(0, 4) === 'RIFF' && asc(8, 4) === 'WAVE') return { kind: 'audio', mime: 'audio/wav', sure: true };
+  if (asc(0, 4) === 'OggS') return { kind: 'audio', mime: 'audio/ogg', sure: false };
+  if (asc(0, 5) === '#!AMR') return { kind: 'audio', mime: 'audio/amr', sure: true };
+  if (asc(0, 3) === 'ID3' || (buf[0] === 0xFF && (buf[1] & 0xE0) === 0xE0 && (buf[1] & 0x06) !== 0)) return { kind: 'audio', mime: 'audio/mpeg', sure: asc(0, 3) === 'ID3' };
+  if (buf[0] === 0x1A && buf[1] === 0x45 && buf[2] === 0xDF && buf[3] === 0xA3) return { kind: 'video', mime: 'video/webm', sure: false }; // webm: ήχος ή βίντεο
+  if (asc(4, 4) === 'ftyp') {
+    const size = Math.min(Math.max(16, (buf[0] << 24 | buf[1] << 16 | buf[2] << 8 | buf[3]) >>> 0), 256);
+    const major = asc(8, 4), brands = [major];
+    for (let o = 16; o + 4 <= size && o + 4 <= buf.length; o += 4) brands.push(asc(o, 4));
+    const has = (...b) => b.some(x => brands.includes(x));
+    if (['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx', 'mif1', 'msf1', 'heif'].includes(major) || (!has('qt  ', 'isom', 'mp41', 'mp42') && has('heic', 'heix', 'mif1')))
+      return { kind: 'photo', mime: major === 'mif1' || major === 'heif' ? 'image/heif' : 'image/heic', sure: true };
+    if (major === 'avif' || major === 'avis') return { kind: 'photo', mime: 'image/avif', sure: true };
+    if (major === 'qt  ') return { kind: 'video', mime: 'video/quicktime', sure: true };
+    if (major === 'M4A ' || major === 'M4B ') return { kind: 'audio', mime: 'audio/mp4', sure: true };
+    if (major === 'M4V ' || major === 'M4VH' || major === 'M4VP') return { kind: 'video', mime: 'video/mp4', sure: true };
+    // isom/mp42/3gp…: βίντεο αν υπάρχει κομμάτι εικόνας (hdlr 'vide'), αλλιώς ήχος αν υπάρχει μόνο 'soun'
+    const s = new TextDecoder('latin1').decode(buf);
+    if (s.includes('vide')) return { kind: 'video', mime: major.startsWith('3g') ? 'video/3gpp' : 'video/mp4', sure: true };
+    if (s.includes('soun')) return { kind: 'audio', mime: 'audio/mp4', sure: true };
+    return { kind: 'video', mime: 'video/mp4', sure: false };
+  }
+  return null;
+}
+
+/** Είδος + MIME ενός αρχείου. → { kind, mime, sure } */
+async function detectFile(file) {
+  let s = null;
+  try { s = await sniffBlob(file); } catch (e) { }
+  const t = String(file.type || '').toLowerCase().split(';')[0].trim(), byMime = kindOfMime(t);
+  if (s && s.sure && (!byMime || s.kind !== byMime)) return s; // το περιεχόμενο νικά ψεύτικο/άδειο τύπο
+  if (byMime) return { kind: byMime, mime: t, sure: !!s && s.kind === byMime };
+  const e = extOf(file.name);
+  if (EXT_KIND[e]) return { kind: EXT_KIND[e], mime: EXT_MIME[e], sure: false };
+  if (s) return s;
+  return { kind: 'photo', mime: '', sure: false };
+}
+const isHeic = m => /^image\/hei[cf]/.test(m || '');
+
+/** HEIC → JPEG (το Safari του iPhone το αποκωδικοποιεί), έως 2560px, ποιότητα .9 — για να ανοίγει παντού (και στο Android). */
+async function heicToJpeg(file) {
+  const img = await loadImage(file);
+  const k = Math.min(1, 2560 / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  const b = await canvasToBlob(c, 'image/jpeg', .9);
+  if (!b || !b.size) throw new Error('jpeg');
+  const base = String(file.name || 'IMG').replace(/\.[^.]*$/, '') || 'IMG';
+  return new File([b], base + '.jpg', { type: 'image/jpeg', lastModified: file.lastModified || Date.now() });
+}
+/** Σωστός τύπος/κατάληξη στο αρχείο και HEIC → JPEG όπου γίνεται. */
+async function normalizeFile(file, det) {
+  if (det.kind === 'photo' && isHeic(det.mime)) {
+    try { return await heicToJpeg(file); } catch (e) { /* μένει HEIC: ανεβαίνει όπως είναι */ }
+  }
+  const mime = det.mime || file.type || '';
+  let name = file.name || '';
+  if (!extOf(name) || !EXT_KIND[extOf(name)]) { const x = EXT[mime] || (det.kind === 'video' ? 'mp4' : det.kind === 'audio' ? 'm4a' : 'jpg'); name = (name || det.kind) + '.' + x; }
+  if (mime === (file.type || '') && name === file.name) return file;
+  return new File([file], name, { type: mime, lastModified: file.lastModified || Date.now() });
 }
 
 /** Προσθέτει φωτογραφία / βίντεο / ήχο σε μια μάρκα. */
 async function addFile(brandId, file, extra = {}) {
-  const kind = extra.kind || kindOf(file.type);
-  const item = { brandId, type: kind, note: '', created: Date.now(), mime: file.type || '', name: file.name || '', duration: 0, thumb: null };
-  if (kind === 'photo') {
-    item.thumb = await resizeBlob(file, 400);
-    item.date = (await exifDate(file)) || Date.now();
-  } else if (kind === 'video') {
-    const info = await videoInfo(file);
-    item.thumb = info.thumb;
-    item.duration = info.duration;
-    item.date = Date.now();
-  } else {
-    item.duration = extra.duration || 0;
-    item.date = Date.now();
-  }
-  const id = await DB.put('items', item);
-  await DB.put('files', file, id);
-  return id;
+  let det = await detectFile(file);
+  if (extra.kind && extra.kind !== det.kind) det = { kind: extra.kind, mime: file.type || det.mime, sure: false };
+  const shotAt = det.kind === 'photo' ? await exifDate(file) : null; // από το αρχικό (πριν τη μετατροπή)
+  file = await normalizeFile(file, det);
+  const kind = det.kind;
+  const item = { brandId, type: kind, note: '', created: Date.now(), mime: file.type || '', name: file.name || '', duration: 0, thumb: null, date: Date.now() };
+  try {
+    if (kind === 'photo') {
+      item.thumb = await resizeBlob(file, 400);
+      item.date = shotAt || (await exifDate(file)) || Date.now();
+    } else if (kind === 'video') {
+      const info = await videoInfo(file);
+      item.thumb = info.thumb;
+      item.duration = info.duration;
+    } else item.duration = extra.duration || 0;
+  } catch (e) { item.thumb = null; } // χωρίς μικρογραφία — το αρχείο όμως κρατιέται και ανεβαίνει
+  if (kind === 'audio' && !item.duration) item.duration = extra.duration || 0;
+  return DB.putItemWithFile(item, file);
 }
 
 async function deleteItem(id) {
@@ -554,7 +648,8 @@ function syncState() {
   if (!Sync.configured() || !Sync.loggedIn()) return ['off', 'Χωρίς συγχρονισμό'];
   if (!navigator.onLine) return ['off', 'Εκτός σύνδεσης'];
   if (Sync.running && Date.now() - syncStarted > 600) return ['busy', 'Συγχρονισμός…'];
-  if (Sync.lastError) return ['err', 'Σφάλμα συγχρονισμού'];
+  if (Sync.lastError) return ['err', Sync.pendingN ? `Εκκρεμούν ${Sync.pendingN} για ανέβασμα` : 'Σφάλμα συγχρονισμού'];
+  if (Sync.pendingN) return ['busy', `Εκκρεμούν ${Sync.pendingN} για ανέβασμα`];
   return ['ok', 'Συγχρονισμένο'];
 }
 function paintSync() {
@@ -889,7 +984,7 @@ function newBrand() {
 function homeMenu() {
   const on = !!localStorage.getItem('lockPin');
   sheet(Sync.loggedIn() ? Sync.email() : null, [
-    { icon: 'cloud', label: Sync.loggedIn() ? 'Συγχρονισμός' : 'Συγχρονισμός με το άλλο κινητό', fn: syncDialog },
+    { icon: 'cloud', label: Sync.loggedIn() ? (Sync.pendingN ? `Συγχρονισμός · εκκρεμούν ${Sync.pendingN}` : 'Συγχρονισμός') : 'Συγχρονισμός με το άλλο κινητό', fn: syncDialog },
     { icon: 'spark', label: 'Ρώτα το αρχείο', fn: () => openAssistant() },
     { icon: 'inbox', label: 'Εισερχόμενα', fn: () => go({ view: 'inbox' }) },
     { icon: 'tilt', label: TiltFX.on ? 'Κίνηση με κλίση: Ενεργή' : 'Κίνηση με κλίση: Ανενεργή', fn: tiltToggle },
@@ -1033,7 +1128,13 @@ function noteCardHtml(it) {
   return `<div class="tile note slab ${it.pinned ? 'pinned' : ''}" data-id="${it.id}" role="button" tabindex="0">
     <div class="nbody"><div class="ntop">${svg('note')}<span class="nbadge">ΣΗΜΕΙΩΣΗ</span>${it.pinned ? `<span class="npin">${svg('pin')}Μάρκα</span>` : ''}</div>
       <div class="ntext">${esc((it.note || '').trim())}</div></div>
-    <div class="cap"><span class="m">Σημείωση · ${esc(day)}</span></div></div>`;
+    <div class="cap"><span class="m">Σημείωση · ${esc(day)}</span></div>${unsyncHtml(it)}</div>`;
+}
+/** Μικρό «σύννεφο με γραμμή»: δεν έχει ανέβει ακόμα στο cloud. */
+function unsyncHtml(it) {
+  if (!it || !it.dirty || it.pinned || !Sync.loggedIn()) return '';
+  const t = it.syncErr ? 'Δεν ανέβηκε ακόμα — ' + it.syncErr : 'Δεν ανέβηκε ακόμα';
+  return `<span class="unsync ${it.syncErr ? 'err' : ''}" title="${esc(t)}" aria-label="${esc(t)}">${svg('cloudOff')}</span>`;
 }
 
 function cardHtml(it) {
@@ -1045,7 +1146,7 @@ function cardHtml(it) {
   if (kind === 'photo' || kind === 'video') {
     // όπως στις Φωτογραφίες του iPhone: μόνο η εικόνα· η λεζάντα (αν υπάρχει) πάνω της, κάτω
     const img = it.thumb ? `<img class="th" src="${blobUrl(it.thumb)}" alt="">` : svg(kind === 'video' ? 'videocam' : 'photo');
-    const pill = kind === 'video' ? `<span class="vpill">${svg('play')}${it.duration ? `<span>${fmtDur(it.duration)}</span>` : ''}</span>` : '';
+    const pill = (kind === 'video' ? `<span class="vpill">${svg('play')}${it.duration ? `<span>${fmtDur(it.duration)}</span>` : ''}</span>` : '') + unsyncHtml(it);
     const cap = caption ? `<span class="ocap"><span>${esc(caption)}</span></span>` : '';
     return `<div class="tile media slab ${kind} ${caption ? 'captioned' : ''}" data-id="${it.id}" role="button" tabindex="0" aria-label="${kind === 'video' ? 'Βίντεο' : 'Φωτογραφία'}">
     <div class="thumbbox">${img}${cap}${pill}</div></div>`;
@@ -1062,7 +1163,7 @@ function cardHtml(it) {
     meta = `Ήχος${it.duration ? ' · ' + fmtDur(it.duration) : ''} · ${day}`;
   }
   return `<div class="tile slab ${kind}" data-id="${it.id}" role="button" tabindex="0">
-    <div class="thumbbox">${thumb}</div>
+    <div class="thumbbox">${thumb}${unsyncHtml(it)}</div>
     <div class="cap"><span class="t ${note || kind === 'link' ? '' : 'dim'}">${esc(title)}</span><span class="m">${esc(meta)}</span></div></div>`;
 }
 
@@ -1680,16 +1781,23 @@ const Sync = {
     Sync.timer = setTimeout(() => Sync.now(), 800);
   },
 
-  async http(method, path, { body, type, tok, prefer, raw } = {}) {
-    const h = { apikey: SB_KEY };
+  /** Κάθε κλήση έχει όριο χρόνου: ένα «κολλημένο» αίτημα (π.χ. το iPhone πήγε στο παρασκήνιο) δεν παγώνει πια τον συγχρονισμό. */
+  async http(method, path, { body, type, tok, prefer, raw, timeout = 30000, headers } = {}) {
+    const h = Object.assign({ apikey: SB_KEY }, headers || {});
     if (tok) h.Authorization = 'Bearer ' + tok;
     if (prefer) h.Prefer = prefer;
     if (type) h['Content-Type'] = type;
-    const res = await fetch(SB_URL + path, { method, headers: h, body });
-    if (raw) return res;
-    const text = await res.text();
-    let json = null; try { json = text ? JSON.parse(text) : null; } catch (e) { }
-    return { code: res.status, json, text };
+    const ac = window.AbortController ? new AbortController() : null;
+    const t = ac ? setTimeout(() => ac.abort(), timeout) : 0;
+    try {
+      let res;
+      try { res = await fetch(SB_URL + path, { method, headers: h, body, signal: ac ? ac.signal : undefined }); }
+      catch (e) { throw new Error(ac && ac.signal.aborted ? 'δεν απάντησε ο server (λήξη χρόνου)' : 'χωρίς σύνδεση με τον server'); }
+      if (raw) return res;
+      const text = await res.text();
+      let json = null; try { json = text ? JSON.parse(text) : null; } catch (e) { }
+      return { code: res.status, json, text };
+    } finally { clearTimeout(t); }
   },
 
   async login(email, pass, signup) {
@@ -1720,40 +1828,62 @@ const Sync = {
     return this.s.access;
   },
 
-  /** Συγχρονισμός τώρα. Επιστρέφει μήνυμα. */
-  async now(manual) {
+  /** Συγχρονισμός τώρα. Επιστρέφει μήνυμα. force: αγνοεί την αναμονή (backoff) των στοιχείων που απέτυχαν. */
+  async now(manual, force) {
     if (!this.configured() || !this.loggedIn() || !navigator.onLine) return;
-    if (this.running) { this.again = true; return 'Ο συγχρονισμός τρέχει ήδη…'; }
-    this.running = true;
+    if (this.running && Date.now() - (this.runStart || 0) > 300000) this.running = false; // ασφάλεια: κολλημένος γύρος
+    if (this.running) { this.again = true; if (force) this.force = true; return 'Ο συγχρονισμός τρέχει ήδη…'; }
+    this.running = true; this.runStart = Date.now();
+    if (force) this.force = true;
+    clearTimeout(this.retryT);
     let changed = 0, msg;
     // παλμοί μόνο για πραγματικά νέα αρχεία· όχι στον πρώτο συγχρονισμό μετά το άνοιγμα/τη σύνδεση
-    this.events = []; this.quiet = !this.warm || !(this.s.svItems > 0);
+    this.events = []; this.quiet = !this.warm || !(this.s.svItems > 0); this.pushed = 0;
     try {
       do { this.again = false; changed += await this.run(); } while (this.again);
       this.warm = true;
-      this.lastError = null;
-      this.save({ lastOk: Date.now() });
-      msg = changed ? `Ήρθαν ${changed} αλλαγές ✔` : 'Όλα συγχρονισμένα ✔';
+      this.lastError = null; this.fails = 0;
+      this.save({ lastOk: Date.now(), lastErr: null });
+      msg = changed ? `Ήρθαν ${changed} αλλαγές ✔` : this.pushed ? `Ανέβηκαν ${this.pushed} ✔` : 'Όλα συγχρονισμένα ✔';
     } catch (e) {
       msg = 'Συγχρονισμός: ' + (e.message || e);
       this.lastError = msg;
+      this.save({ lastErr: msg, lastErrAt: Date.now() });
       if (manual) toast(msg, 4000);
+      // νέα προσπάθεια με αυξανόμενη αναμονή (5″ → 5′)
+      this.fails = (this.fails || 0) + 1;
+      const d = [5, 15, 30, 60, 120, 300][Math.min(this.fails - 1, 5)] * 1000;
+      this.retryT = setTimeout(() => this.now(), d);
     }
     this.running = false;
+    await this.countPending().catch(() => { });
     const ev = this.events; this.events = [];
-    const shown = changed && !$('.viewer') && !$('#overlay').innerHTML ? render() : null;
+    const shown = (changed || this.pushed) && !$('.viewer') && !$('#overlay').innerHTML ? render() : null;
     if (ev.length) Promise.resolve(shown).then(() => firePulses(ev)).catch(() => { });
     return msg;
   },
 
+  /** Πόσα περιμένουν να ανέβουν (στοιχεία + σβησμένα). */
+  async countPending() {
+    if (!DB.db) return this.pendingN || 0;
+    const its = await DB.all('items'), tombs = await DB.all('tomb');
+    this.pendingN = its.filter(i => i.dirty).length + tombs.length;
+    this.pendingErr = (its.find(i => i.dirty && i.syncErr) || {}).syncErr || null;
+    return this.pendingN;
+  },
+
   async run() {
     const tok = await this.token(), me = this.s.user;
+    const force = this.force; this.force = false;
     let n = 0;
-    n += await this.pullBrands(tok, me);
-    n += await this.pullItems(tok, me);
-    await this.pushTombs(tok, me);
-    await this.pushBrands(tok, me);
-    await this.pushItems(tok, me);
+    const errs = [], step = async f => { try { await f(); } catch (e) { errs.push(e); } };
+    n += await this.pullBrands(tok, me); // πρώτα: ενώνει τις ίδιες μάρκες πριν ανέβει οτιδήποτε
+    await step(async () => { n += await this.pullItems(tok, me); }); // αποτυχία λήψης δεν σταματά το ανέβασμα
+    await step(() => this.pushTombs(tok, me));
+    await step(() => this.pushBrands(tok, me));
+    await step(() => this.repair(tok, me));
+    await step(() => this.pushItems(tok, me, force));
+    if (errs.length) throw errs[0];
     return n;
   },
 
@@ -1779,14 +1909,16 @@ const Sync = {
     const b = await res.blob();
     return new Blob([b], { type: mime || mimeOfName(name) });
   },
+  /** Ανεβάζει ένα αρχείο· ρίχνει σφάλμα αν αποτύχει (ποτέ σιωπηλά). Ήδη υπάρχον αρχείο = επιτυχία. */
   async upload(tok, me, name, blob) {
-    if (!blob || blob.size > MAX_FILE) return false;
-    const r = await this.http('POST', this.objPath(me, name), { body: blob, type: blob.type || mimeOfName(name), tok, prefer: null });
-    if (r.code === 400 && /exists|Duplicate/i.test(r.text)) return true;
-    if (r.code >= 400) {
-      const r2 = await this.http('PUT', this.objPath(me, name), { body: blob, type: blob.type || mimeOfName(name), tok });
-      if (r2.code >= 400) throw new Error('ανέβασμα αρχείου: σφάλμα ' + r2.code + ' ' + r2.text);
-    }
+    if (!blob) throw new Error('λείπει το αρχείο');
+    if (blob.size > MAX_FILE) throw new Error(`πολύ μεγάλο αρχείο (${(blob.size / 1048576).toFixed(0)} MB, όριο 50 MB)`);
+    const type = blob.type || mimeOfName(name), timeout = 60000 + Math.round(blob.size / 100); // ≥100 KB/s
+    const r = await this.http('POST', this.objPath(me, name), { body: blob, type, tok, timeout });
+    if (r.code < 300) return true;
+    if (/exists|Duplicate|409/i.test(r.text) || r.code === 409) return true;
+    const r2 = await this.http('PUT', this.objPath(me, name), { body: blob, type, tok, timeout });
+    if (r2.code >= 300) throw new Error('ανέβασμα αρχείου: σφάλμα ' + r.code + '/' + r2.code + ' ' + (r2.text || r.text || '').slice(0, 160));
     return true;
   },
 
@@ -1841,10 +1973,12 @@ const Sync = {
     for (const o of rows) {
       const local = byUid.get(o.uid);
       if (o.deleted) {
-        if (local) { await DB.rawDel('items', local.id); await DB.rawDel('files', local.id); n++; }
+        // τοπική αλλαγή που δεν ανέβηκε ακόμα και είναι νεότερη: κρατιέται (θα ανέβει)
+        if (local && !(local.dirty && (local.updated || 0) > (o.updated || 0))) { await DB.rawDel('items', local.id); await DB.rawDel('files', local.id); n++; }
         since = Math.max(since, o.sv); continue;
       }
-      if (local && (local.updated || 0) > (o.updated || 0)) { since = Math.max(since, o.sv); continue; }
+      // η δική μας εκδοχή είναι νεότερη ή ίδια αλλά δεν έχει επιβεβαιωθεί ότι ανέβηκε → δεν την πατάμε με του server
+      if (local && ((local.updated || 0) > (o.updated || 0) || (local.dirty && (local.updated || 0) >= (o.updated || 0)))) { since = Math.max(since, o.sv); continue; }
       const brand = brandByUid.get(o.brand_uid);
       if (!brand) { since = Math.max(since, o.sv); continue; }
       if (!local && !this.quiet && this.events) this.events.push(['in', brand.id]);
@@ -1882,21 +2016,35 @@ const Sync = {
   },
 
   async pushTombs(tok, me) {
+    let err = null;
     for (const t of await DB.all('tomb')) {
-      await this.upsert(t.tbl, [{ uid: t.uid, deleted: true, updated: t.updated }], tok);
-      if (t.file) await this.http('DELETE', this.objPath(me, t.file), { tok }).catch(() => { });
-      await DB.rawDel('tomb', t.uid);
+      try {
+        await this.upsert(t.tbl, [{ uid: t.uid, deleted: true, updated: t.updated }], tok);
+        if (t.file) await this.http('DELETE', this.objPath(me, t.file), { tok }).catch(() => { });
+        await DB.rawDel('tomb', t.uid);
+      } catch (e) { err = err || e; } // συνεχίζει με τα υπόλοιπα
     }
+    if (err) throw err;
   },
 
-  /** dirty=0 μόνο αν δεν άλλαξε στο μεταξύ */
+  /** dirty=0 μόνο αν δεν άλλαξε στο μεταξύ (και μόνο μετά από επιβεβαιωμένο ανέβασμα) */
   async clean(store, id, updated) {
     const cur = await DB.get(store, id);
     if (!cur) return;
     const same = (cur.updated || 0) === updated, wasFresh = !!cur.fresh;
     if (same) cur.dirty = 0;
     if (wasFresh) cur.fresh = 0; // ανέβηκε τουλάχιστον μία φορά
-    if (same || wasFresh) await DB.rawPut(store, cur);
+    delete cur.syncErr; delete cur.tries; delete cur.nextTry;
+    await DB.rawPut(store, cur);
+  },
+  /** Αποτυχία ενός στοιχείου: μένει dirty, κρατάει το σφάλμα και ξαναδοκιμάζει με αυξανόμενη αναμονή. */
+  async markFail(id, e) {
+    const cur = await DB.get('items', id);
+    if (!cur) return;
+    cur.tries = (cur.tries || 0) + 1;
+    cur.syncErr = String((e && e.message) || e).slice(0, 200);
+    cur.nextTry = Date.now() + [0, 5, 15, 30, 60, 120, 300, 900][Math.min(cur.tries, 7)] * 1000;
+    await DB.rawPut('items', cur);
   },
 
   async pushBrands(tok, me) {
@@ -1908,7 +2056,9 @@ const Sync = {
     if (!dirty.length) return;
     await parallel(dirty.filter(b => b.logo && !b.logoFile), 4, async b => {
       const name = `logo_${b.uid}_${Date.now()}.png`;
-      if (await this.upload(tok, me, name, b.logo)) {
+      let ok = false;
+      try { ok = await this.upload(tok, me, name, b.logo); } catch (e) { console.warn('[sync] logo', e); } // το λογότυπο δεν μπλοκάρει τη μάρκα
+      if (ok) {
         const cur = await DB.get('brands', b.id);
         if (cur) { cur.logoFile = name; await DB.rawPut('brands', cur); }
         b.logoFile = name;
@@ -1919,43 +2069,128 @@ const Sync = {
     for (const b of dirty) await this.clean('brands', b.id, b.updated);
   },
 
-  async pushItems(tok, me) {
+  /** Το αρχείο ενός στοιχείου με το σωστό είδος (διορθώνει τοπικά λάθος «photo/video»). → { blob, kind, mime } */
+  async fileInfo(it) {
+    const blob = await DB.get('files', it.id);
+    if (!blob) return { blob: null, kind: it.type, mime: it.mime || (it.file ? mimeOfName(it.file) : '') };
+    let det = null;
+    try { det = await detectFile(new File([blob], it.name || it.file || '', { type: blob.type || it.mime || '' })); } catch (e) { }
+    let kind = it.type, mime = blob.type || it.mime || '';
+    if (det && det.sure && det.kind !== kind && kind !== 'audio') kind = det.kind; // ο ήχος (π.χ. webm/m4a) μένει ήχος
+    if (det && det.sure && (!mime || kindOfMime(mime) !== kind)) mime = det.mime;
+    return { blob, kind, mime: mime || mimeOfName(it.file || it.name || '') };
+  },
+
+  /** Ετοιμάζει τη γραμμή ενός στοιχείου· για αρχεία, πρώτα ανεβαίνει το αρχείο. null = όχι ακόμα (π.χ. φτιάχνεται μικρογραφία). */
+  async prepItem(tok, me, it, b) {
+    const row = { uid: it.uid, brand_uid: b.uid, note: it.note || null, date: it.date || null, created: it.created || it.updated, updated: it.updated, deleted: false };
+    if (it.type === 'link') return Object.assign(row, { kind: 'link', url: it.url, title: it.title || null, file: null, mime: null, duration: 0 });
+    if (it.type === 'note') return Object.assign(row, { kind: 'note', file: null, mime: null, url: null, title: null, duration: 0 });
+    if (it.needThumb && Date.now() - (it.created || 0) < 120000) return null; // από κοινοποίηση: πρώτα η μετατροπή/μικρογραφία
+    const { blob, kind, mime } = await this.fileInfo(it);
+    if (!blob && !(it.uploaded && it.file)) throw new Error('λείπει το αρχείο από τη συσκευή');
+    const cur = await DB.get('items', it.id);
+    if (!cur) return null;
+    let touched = false;
+    if (cur.type !== kind) { cur.type = kind; it.type = kind; touched = true; }
+    if (mime && cur.mime !== mime) { cur.mime = mime; touched = true; }
+    if (!cur.file) { // σταθερό όνομα πριν το ανέβασμα, ώστε κάθε νέα προσπάθεια να γράφει στο ίδιο αρχείο
+      const ext = EXT[mime] || EXT_KIND[extOf(cur.name)] && extOf(cur.name) || (kind === 'video' ? 'mp4' : kind === 'audio' ? 'm4a' : 'jpg');
+      cur.file = (kind === 'video' ? 'VID_' : kind === 'audio' ? 'AUD_' : 'IMG_') + cur.uid + '.' + ext;
+      touched = true;
+    }
+    if (touched) await DB.rawPut('items', cur);
+    it.file = cur.file;
+    if (!cur.uploaded) {
+      const typed = blob.type === mime ? blob : new Blob([blob], { type: mime });
+      let err;
+      for (let k = 0; k < 3; k++) { // γρήγορες επαναλήψεις· μετά αναλαμβάνει το backoff
+        try { await this.upload(tok, me, cur.file, typed); err = null; break; }
+        catch (e) { err = e; if (/μεγάλο|λείπει/.test(e.message)) break; await sleep(800 * (k + 1)); }
+      }
+      if (err) throw err;
+      const c2 = await DB.get('items', it.id);
+      if (c2) { c2.uploaded = 1; c2.file = cur.file; await DB.rawPut('items', c2); }
+    }
+    return Object.assign(row, { kind, file: cur.file, mime, duration: Math.round(it.duration || 0), url: null, title: null });
+  },
+
+  /** Κάθε στοιχείο ανεβαίνει ανεξάρτητα: ένα που αποτυγχάνει δεν μπλοκάρει τα άλλα, και δεν χάνεται ποτέ σιωπηλά. */
+  async pushItems(tok, me, force) {
     const brands = new Map((await DB.all('brands')).map(b => [b.id, b]));
-    const dirty = [];
+    const dirty = [], now = Date.now();
     for (const it of await DB.all('items')) {
       if (!it.uid) { it.uid = newUid(); it.updated = it.created || Date.now(); it.dirty = 1; await DB.rawPut('items', it); }
       const b = brands.get(it.brandId);
-      if (it.dirty && b && b.uid) dirty.push(it);
+      if (!it.dirty || !b || !b.uid) continue;
+      if (!force && it.nextTry && it.nextTry > now) continue; // περιμένει το backoff του
+      dirty.push(it);
     }
     if (!dirty.length) return;
-    const rows = [], done = [];
-    await parallel(dirty, 4, async it => {
-      const b = brands.get(it.brandId);
-      const row = { uid: it.uid, brand_uid: b.uid, note: it.note || null, date: it.date || null, created: it.created || it.updated, updated: it.updated, deleted: false };
-      if (it.type === 'link') {
-        Object.assign(row, { kind: 'link', url: it.url, title: it.title || null, file: null, mime: null, duration: 0 });
-      } else if (it.type === 'note') { // σημείωση: το κείμενο στη στήλη note, χωρίς αρχείο
-        Object.assign(row, { kind: 'note', file: null, mime: null, url: null, title: null, duration: 0 });
-      } else {
-        const blob = await DB.get('files', it.id);
-        if (!blob) return;
-        if (!it.file) {
-          const mime = blob.type || it.mime || '';
-          const ext = EXT[mime] || (it.type === 'video' ? 'mp4' : it.type === 'audio' ? 'm4a' : 'jpg');
-          it.file = (it.type === 'video' ? 'VID_' : it.type === 'audio' ? 'AUD_' : 'IMG_') + it.uid + '.' + ext;
-        }
-        if (!it.uploaded) {
-          if (!(await this.upload(tok, me, it.file, blob))) return; // πάνω από 50MB – μένει μόνο εδώ
-          const cur = await DB.get('items', it.id);
-          if (cur) { cur.file = it.file; cur.uploaded = 1; await DB.rawPut('items', cur); }
-        }
-        Object.assign(row, { kind: it.type, file: it.file, mime: blob.type || mimeOfName(it.file), duration: Math.round(it.duration || 0), url: null, title: null });
-      }
-      rows.push(row); done.push(it);
+    const ready = [], errs = [];
+    await parallel(dirty, 3, async it => {
+      try { const row = await this.prepItem(tok, me, it, brands.get(it.brandId)); if (row) ready.push({ it, row }); }
+      catch (e) { errs.push(e); await this.markFail(it.id, e); }
     });
-    if (!rows.length) return;
-    await this.upsert('items', rows, tok);
-    for (const it of done) { if (it.fresh && this.events) this.events.push(['out', it.brandId]); await this.clean('items', it.id, it.updated); }
+    const ok = async list => {
+      for (const { it } of list) { if (it.fresh && this.events) this.events.push(['out', it.brandId]); await this.clean('items', it.id, it.updated); }
+      this.pushed = (this.pushed || 0) + list.length;
+    };
+    for (let i = 0; i < ready.length; i += 50) {
+      const chunk = ready.slice(i, i + 50);
+      try { await this.upsert('items', chunk.map(x => x.row), tok); await ok(chunk); }
+      catch (e) { // η ομάδα απέτυχε → ένα-ένα, για να περάσουν όσα γίνεται
+        for (const x of chunk) {
+          try { await this.upsert('items', [x.row], tok); await ok([x]); }
+          catch (e2) { errs.push(e2); await this.markFail(x.it.id, e2); }
+        }
+      }
+    }
+    if (errs.length) throw new Error(`${errs.length} ${errs.length === 1 ? 'στοιχείο δεν ανέβηκε' : 'στοιχεία δεν ανέβηκαν'} ακόμα (θα ξαναδοκιμάσει): ${errs[0].message || errs[0]}`);
+  },
+
+  /** Μία φορά: ό,τι δεν έφτασε ποτέ στο cloud ή έφτασε με λάθος είδος/τύπο, ξαναμπαίνει για ανέβασμα (upsert με το ίδιο uid). */
+  async repair(tok, me) {
+    const KEY = 'syncRepair1:' + (me || '');
+    if (localStorage.getItem(KEY)) return;
+    const remote = new Map();
+    let since = 0;
+    for (; ;) {
+      const r = await this.http('GET', `/rest/v1/items?select=uid,kind,mime,file,deleted,sv&sv=gt.${since}&order=sv.asc&limit=1000`, { tok });
+      if (r.code >= 400) throw new Error(`items: σφάλμα ${r.code} ${r.text}`);
+      for (const o of r.json || []) remote.set(o.uid, o);
+      if (!r.json || r.json.length < 1000) break;
+      since = r.json[r.json.length - 1].sv;
+    }
+    const brands = new Map((await DB.all('brands')).map(b => [b.id, b]));
+    let fixed = 0;
+    for (const it0 of await DB.all('items')) {
+      const b = brands.get(it0.brandId);
+      if (!it0.uid || !b || !b.uid) continue;
+      const o = remote.get(it0.uid);
+      if (o && o.deleted) continue; // σβήστηκε αλλού
+      const it = await DB.get('items', it0.id);
+      if (!it) continue;
+      let need = !o, touched = false;
+      if (it.type !== 'link' && it.type !== 'note') {
+        const { blob, kind, mime } = await this.fileInfo(it);
+        if (kind !== it.type || (mime && mime !== it.mime)) { it.type = kind; it.mime = mime; touched = true; }
+        if (blob && !it.uploaded && kind === 'photo' && isHeic(mime)) { // δεν ανέβηκε ακόμα: HEIC → JPEG
+          try {
+            const j = await heicToJpeg(new File([blob], it.name || 'IMG.heic', { type: mime }));
+            await DB.rawPut('files', j, it.id); it.mime = j.type; it.name = j.name; it.file = null; touched = true;
+            if (!it.thumb) it.thumb = await resizeBlob(j, 400).catch(() => null);
+          } catch (e) { }
+        }
+        if (o && (o.kind !== it.type || !o.file || (o.mime && it.mime && o.mime !== it.mime))) need = true;
+        if (blob && (!o || !o.file || o.kind !== it.type)) { it.uploaded = 0; if (o && o.kind !== it.type) it.file = null; } // ξανά το αρχείο, με σωστό όνομα/τύπο
+        if (!blob && !o) need = false; // τίποτα να ανέβει (θα φανεί ως εκκρεμές αν είναι dirty)
+      }
+      if (need) { it.updated = Date.now(); it.dirty = 1; delete it.nextTry; fixed++; touched = true; }
+      if (touched) await DB.rawPut('items', it);
+    }
+    localStorage.setItem(KEY, String(Date.now()));
+    if (fixed) console.info('[sync] repair: ' + fixed + ' στοιχεία ξαναμπαίνουν για ανέβασμα');
   },
 };
 
@@ -1985,18 +2220,23 @@ async function parallel(list, k, fn) {
   };
 }
 
-function syncDialog() {
+async function syncDialog() {
   if (!Sync.configured()) return dialog({ title: 'Συγχρονισμός', msg: 'Ο χώρος στο cloud δεν έχει ρυθμιστεί ακόμα σε αυτή την έκδοση.', buttons: [{ label: 'OK' }] });
   if (Sync.loggedIn()) {
-    const t = Sync.s.lastOk;
+    const t = Sync.s.lastOk, n = await Sync.countPending().catch(() => 0);
     const last = t ? new Date(t).toLocaleString('el-GR') : 'ποτέ';
+    const err = Sync.lastError || Sync.s.lastErr || Sync.pendingErr;
+    const errAt = Sync.s.lastErrAt ? ' (' + new Date(Sync.s.lastErrAt).toLocaleString('el-GR') + ')' : '';
+    const pend = n ? `Εκκρεμούν ${n} για ανέβασμα` : 'Όλα έχουν ανέβει ✔';
+    const upNow = async () => { toast('Ανέβασμα…', 30000); const m = await Sync.now(true, true); await Sync.countPending().catch(() => { }); toast(Sync.pendingN ? `${m || ''}\nΕκκρεμούν ακόμα ${Sync.pendingN}` : (m || 'Ανέβηκαν όλα ✔'), 4000); };
     return dialog({
       title: 'Συγχρονισμός',
-      msg: `Λογαριασμός: ${Sync.email()}\nΤελευταίος συγχρονισμός: ${last}\n\nΌ,τι προσθέτεις ή σβήνεις εδώ εμφανίζεται αυτόματα και στο Android (και αντίστροφα), όταν υπάρχει ίντερνετ.\nΆμεσος συγχρονισμός: ${RT.status}` + (Sync.lastError ? '\n\n' + Sync.lastError : ''),
+      msg: `Λογαριασμός: ${Sync.email()}\nΤελευταίος συγχρονισμός: ${last}\n${pend}\n\nΌ,τι προσθέτεις ή σβήνεις εδώ εμφανίζεται αυτόματα και στο Android (και αντίστροφα), όταν υπάρχει ίντερνετ.\nΆμεσος συγχρονισμός: ${RT.status}` + (err ? '\n\nΤελευταίο σφάλμα' + errAt + ':\n' + err : ''),
       buttons: [
         { label: 'Αποσύνδεση', cls: 'left', fn: () => { RT.stop('Ανενεργός'); Sync.logout(); toast('Αποσυνδέθηκες (τα αρχεία μένουν στο κινητό)', 3000); } },
         { label: 'Κλείσιμο' },
-        { label: 'Συγχρονισμός τώρα', fn: async () => { toast('Συγχρονισμός…', 20000); const m = await Sync.now(true); if (m) toast(m, 3000); } },
+        ...(n ? [{ label: 'Ανέβασμα τώρα', fn: upNow }] : []),
+        { label: 'Συγχρονισμός τώρα', fn: async () => { toast('Συγχρονισμός…', 20000); const m = await Sync.now(true, true); if (m) toast(m, 3000); } },
       ]
     });
   }
@@ -2302,6 +2542,7 @@ async function boot() {
   window.addEventListener('online', () => Sync.now());
   document.addEventListener('visibilitychange', () => { if (!document.hidden && route.view === 'home') { checkClipboard(); offerPaste(); fixSharedThumbs(); } });
   window.addEventListener('focus', () => setTimeout(offerPaste, 300));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) Sync.now(); }); // επιστροφή στην εφαρμογή → ό,τι εκκρεμεί ανεβαίνει αμέσως
   setInterval(() => { if (!document.hidden) Sync.now(); }, 10000); // εφεδρεία: έλεγχος για αλλαγές κάθε 10" (το Realtime φέρνει τις αλλαγές αμέσως)
 }
 /* λογότυπα για την εισαγωγή: πρώτα της σφαίρας, μετά όσα άλλα έχουν λογότυπο */
