@@ -1,6 +1,6 @@
 // Κρατάει την εφαρμογή στο iPhone για να ανοίγει χωρίς ίντερνετ.
-const VERSION = 'immobilizer-v14';
-const SHELL = ['./', 'index.html', 'app.css?v=10', 'intro.js?v=1', 'bg.js?v=3', 'sphere.js?v=3', 'app.js?v=13', 'features.js?v=2', 'jszip.min.js', 'manifest.webmanifest',
+const VERSION = 'immobilizer-v15';
+const SHELL = ['./', 'index.html', 'app.css?v=11', 'intro.js?v=2', 'bg.js?v=4', 'sphere.js?v=4', 'app.js?v=14', 'features.js?v=3', 'am.js?v=1', 'jszip.min.js', 'manifest.webmanifest',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 const RUNTIME = 'immobilizer-runtime'; // OCR & λογότυπα
 const INBOX = 'Εισερχόμενα';

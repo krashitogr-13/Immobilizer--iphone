@@ -134,8 +134,8 @@ function flipBackHtml(b, counts) {
 function makeFlipper(cell, b, counts) {
   const r = cell.getBoundingClientRect();
   const host = document.createElement('div');
-  host.className = 'flipper';
-  host.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;
+  host.className = 'flipper' + (cell.classList.contains('glow') ? ' circ' : '');
+  host.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;--d:${Math.min(r.width, r.height) - 4}px;${cell.getAttribute('style') || ''}`;
   const front = cell.cloneNode(true);
   front.removeAttribute('id'); front.classList.add('face', 'front'); front.classList.remove('slab');
   const inner = document.createElement('div'); inner.className = 'fi';
@@ -235,7 +235,10 @@ function softDelete(it, { label, after } = {}) {
   undoToast(label || 'Διαγράφηκε', async () => { pendingDel.delete(it.id); render(); },
     async () => { if (!pendingDel.has(it.id)) return; pendingDel.delete(it.id); await deleteItem(it.id); });
 }
-const notPending = it => !pendingDel.has(it.id);
+const AM_SECTION = 'aftermarket';
+const isAm = it => !!it && it.section === AM_SECTION;
+/** Για τις κανονικές οθόνες: όχι όσα περιμένουν διαγραφή, ούτε τα Aftermarket (έχουν δική τους οθόνη). */
+const notPending = it => !pendingDel.has(it.id) && !isAm(it);
 
 /* ======================= Εισερχόμενα ======================= */
 const INBOX = 'Εισερχόμενα';

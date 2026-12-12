@@ -10,6 +10,38 @@
   'use strict';
   function rng(seed) { let s = seed >>> 0; return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 
+  /* 4.9.7/4.9.8: πολύχρωμη σφαίρα — πάγο-μπλε → πορτοκαλί → κόκκινο (κύκλος ~12 s) και ζώνες ανά γεωγραφικό μήκος.
+     Πίνακας 256 χρωμάτων μία φορά· ανά καρέ μόνο δείκτες (χρώμα με globalAlpha, λάμψεις από έτοιμα sprites). */
+  const HUE_N = 256, HUE_LOOP = 12;
+  const STOPS = [[127, 179, 255], [255, 138, 61], [255, 59, 48]];
+  const lerp3 = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+  const WHITE = [255, 255, 255];
+  const HB = [], HS = {};
+  for (let i = 0; i < HUE_N; i++) {
+    const k = i * 3 / HUE_N, seg = Math.min(2, k | 0), f0 = k - seg, f = f0 * f0 * (3 - 2 * f0);
+    HB.push(lerp3(STOPS[seg], STOPS[(seg + 1) % 3], f));
+  }
+  const rgbS = c => `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
+  const mk = k => HB.map(c => rgbS(lerp3(c, WHITE, k)));
+  HS.base = mk(0); HS.node = mk(.18); HS.hi = mk(.42); HS.edge = mk(.28);
+  const hidx = ph => ((ph - Math.floor(ph)) * HUE_N | 0) & (HUE_N - 1);
+  const lonPhase = (x, z) => (Math.atan2(z, x) / 6.2831855 + 1) * 2;
+  // λάμψεις (radial sprites) σε 32 κάδους χρώματος — drawImage αντί για createRadialGradient ανά σωματίδιο
+  const SPR = [];
+  function glow(b) {
+    if (SPR[b]) return SPR[b];
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const x = c.getContext('2d'), col = lerp3(HB[b * 8], WHITE, .18), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, `rgba(${col[0] | 0},${col[1] | 0},${col[2] | 0},1)`); g.addColorStop(.35, `rgba(${col[0] | 0},${col[1] | 0},${col[2] | 0},.35)`);
+    g.addColorStop(1, `rgba(${col[0] | 0},${col[1] | 0},${col[2] | 0},0)`);
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    return (SPR[b] = c);
+  }
+  function ihash(n) {
+    let x = Math.imul(n, 0x27d4eb2d); x ^= x >>> 15; x = Math.imul(x, -0x7a143595); x ^= x >>> 13;
+    return (x & 0xFFFF) / 65535;
+  }
+
   function start(canvas, opts) {
     opts = Object.assign({ cx: .5, cy: .5, r: .36, dim: 0, flows: true, transparent: false }, opts || {});
     const ctx = canvas.getContext('2d');
@@ -17,7 +49,8 @@
     const mobile = /iPhone|iPad|Android/i.test(navigator.userAgent);
     const DPR = Math.min(w.devicePixelRatio || 1, mobile ? 1.5 : 2);
     let W = 0, H = 0, R = 0, CX = 0, CY = 0, raf = 0, last = 0, t0 = performance.now();
-    let nodes = [], edges = [], core = [], flows = [], dust = [];
+    let nodes = [], edges = [], core = [], flows = [], dust = [], eOff = [], fil = [];
+    const frng = rng(176);
     // περιστροφή (με σύρσιμο + αδράνεια), παλμοί, κομήτες, κύματα
     const BASE = .16;
     let angY = +opts.angle || 0, spinX = 0, tilt = 0, prevNow = 0, coreBoost = 0;
@@ -50,14 +83,16 @@
         const m = 2 + (r() < .4 ? 1 : 0);
         for (let q = 0; q < m; q++) { const k = d[q][1], key = i < k ? i + ':' + k : k + ':' + i; if (!seen.has(key)) { seen.add(key); edges.push([i, k]); } }
       }
-      // σωματίδια πυρήνα (μέσα στη σφαίρα, πυκνότερα στο κέντρο)
+      // 4.9.8: σωματίδια-δίνη γύρω από τον y (πυκνότερα και γρηγορότερα κοντά στον άξονα)
       core = [];
-      const NC = mobile ? 70 : 110;
-      for (let i = 0; i < NC; i++) {
-        const u = r(), v = r(), rad = Math.pow(r(), 1.8) * .78;
-        const th = u * 6.283, ph = Math.acos(2 * v - 1);
-        core.push({ x: rad * Math.sin(ph) * Math.cos(th), y: rad * Math.cos(ph), z: rad * Math.sin(ph) * Math.sin(th), s: .6 + r() * 1.8, tw: r() * 6.28, f: .5 + r() * 1.5 });
+      for (let i = 0; i < 120; i++) {
+        const rad = .06 + Math.pow(r(), 1.4) * .7, ym = Math.sqrt(Math.max(.01, .64 - rad * rad));
+        core.push({ r: rad, th: r() * 6.2831855, w: .35 + .55 / (rad + .25), ym: ym, y0: (r() * 2 - 1) * ym * .7,
+          amp: ym * (.1 + .25 * r()), fy: .3 + r() * .6, ph: r() * 6.2831855, s: .7 + r() * .9 });
       }
+      for (const n of nodes) n.h = lonPhase(n.x, n.z) + n.y * .25 + 1;
+      eOff = edges.map(([a, b]) => { const o1 = nodes[a].h; let d = nodes[b].h - o1; d -= Math.round(d); return o1 + d * .5 + 1; });
+      fil = []; for (let j = 0; j < 5; j++) fil.push({ k: -1, t0: -100, dur: .4 });
       // ροές: καμπύλες από αριστερά/δεξιά προς την άκρη της σφαίρας
       flows = [];
       if (opts.flows) {
@@ -97,11 +132,16 @@
       coreBoost *= Math.exp(-dt * 2.4);
       ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
       if (opts.transparent) ctx.clearRect(0, 0, W, H); else { ctx.fillStyle = '#04060a'; ctx.fillRect(0, 0, W, H); }
-      // απαλό φόντο-λάμψη
+      // απαλό φόντο-λάμψη (4.9.5: σκουρότερη)
       let g = ctx.createRadialGradient(CX, CY, 0, CX, CY, R * 2.6);
-      g.addColorStop(0, 'rgba(70,90,150,.22)'); g.addColorStop(.5, 'rgba(20,30,60,.10)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      g.addColorStop(0, 'rgba(50,68,120,.12)'); g.addColorStop(.5, 'rgba(14,22,46,.06)'); g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
       if (!opts.transparent) for (const d of dust) { ctx.fillStyle = `rgba(200,215,255,${d.a * (.6 + .4 * Math.sin(t * .8 + d.tw))})`; ctx.fillRect(d.x, d.y, d.s, d.s); }
+
+      // περιστροφή 3D + φάση χρώματος (κυρίαρχο = το μέρος της σφαίρας που κοιτάει προς εμάς)
+      const ay = angY, ax = .38 + .06 * Math.sin(t * .2) + tilt;
+      const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
+      const hph = t / HUE_LOOP, dom = hidx(hph + lonPhase(-sy, cy) + 1), domB = dom >> 3, domC = HB[dom];
 
       // ροές με φωτάκια
       for (const f of flows) {
@@ -136,36 +176,60 @@
           const warm = !!an.warm;
           paths[i] = p;
           ctx.beginPath(); ctx.moveTo(p[0][0], p[0][1]); ctx.bezierCurveTo(p[1][0], p[1][1], p[2][0], p[2][1], p[3][0], p[3][1]);
-          ctx.strokeStyle = warm ? 'rgba(240,196,120,.42)' : 'rgba(200,215,245,.32)'; ctx.lineWidth = 1.2; ctx.stroke();
+          ctx.globalAlpha = warm ? .42 : .32; ctx.strokeStyle = HS.base[dom]; ctx.lineWidth = 1.2; ctx.stroke(); ctx.globalAlpha = 1;
           for (let k = 0; k < 2; k++) {
             const tt = ((t * .22 + i * .27 + k * .5) % 1);
             for (let q = 0; q < 8; q++) {
               const ts = tt - q * .014; if (ts < 0) break;
               const [x, y] = bez(p, ts), a = (1 - q / 8) * .95;
-              ctx.fillStyle = warm ? `rgba(255,214,140,${a})` : `rgba(230,238,255,${a})`;
+              ctx.globalAlpha = a; ctx.fillStyle = HS.hi[dom];
               ctx.beginPath(); ctx.arc(x, y, q === 0 ? 2.8 : 1.7, 0, 6.283); ctx.fill();
             }
-            const [hx, hy] = bez(p, tt), h = ctx.createRadialGradient(hx, hy, 0, hx, hy, 16);
-            h.addColorStop(0, warm ? 'rgba(255,200,110,.5)' : 'rgba(200,220,255,.45)'); h.addColorStop(1, 'rgba(0,0,0,0)');
-            ctx.fillStyle = h; ctx.fillRect(hx - 16, hy - 16, 32, 32);
+            const [hx, hy] = bez(p, tt);
+            ctx.globalAlpha = .45; ctx.drawImage(glow(domB), hx - 16, hy - 16, 32, 32); ctx.globalAlpha = 1;
           }
         });
       }
 
-      // περιστροφή 3D
-      const ay = angY, ax = .38 + .06 * Math.sin(t * .2) + tilt;
-      const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
       const P = (o) => { const x1 = o.x * cy + o.z * sy, z1 = -o.x * sy + o.z * cy, y1 = o.y * cx - z1 * sx, z2 = o.y * sx + z1 * cx;
         const s = 1 / (1.9 - z2 * .55); return [CX + x1 * R * s * 1.9, CY + y1 * R * s * 1.9, z2]; };
       const pn = nodes.map(P);
 
-      // πυρήνας: λάμψη
+      // πυρήνας: χρωματιστή λάμψη που «αναπνέει» (4.9.5/4.9.7: όχι λευκή μπάλα)
       const cr = R * .75 * (1 + coreBoost * .22);
-      g = ctx.createRadialGradient(CX, CY, 0, CX, CY, cr);
       const pulse = .85 + .15 * Math.sin(t * 1.3), cb = Math.min(1, coreBoost);
-      g.addColorStop(0, `rgba(255,255,255,${Math.min(1, .95 * pulse + cb * .3)})`); g.addColorStop(.12 + cb * .1, `rgba(${235 + cb * 20 | 0},${230 - cb * 12 | 0},${255 - cb * 85 | 0},${.55 * pulse + cb * .35})`);
-      g.addColorStop(.4, `rgba(${110 + cb * 120 | 0},${130 + cb * 50 | 0},${200 - cb * 80 | 0},${.16 + cb * .2})`); g.addColorStop(1, 'rgba(40,50,100,0)');
+      const c0 = lerp3(domC, [214, 228, 250], .35 + cb * .3), c3 = lerp3(domC, [40, 50, 100], .45);
+      g = ctx.createRadialGradient(CX, CY, 0, CX, CY, cr);
+      g.addColorStop(0, `rgba(${c0[0] | 0},${c0[1] | 0},${c0[2] | 0},${Math.min(1, .42 * pulse + cb * .5)})`);
+      g.addColorStop(.06, `rgba(${domC[0] | 0},${domC[1] | 0},${domC[2] | 0},${.26 * pulse + cb * .3})`);
+      g.addColorStop(.15, `rgba(${domC[0] | 0},${domC[1] | 0},${domC[2] | 0},${.08 + cb * .15})`);
+      g.addColorStop(.4, `rgba(${c3[0] | 0},${c3[1] | 0},${c3[2] | 0},${.08 + cb * .1})`); g.addColorStop(1, 'rgba(40,50,100,0)');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(CX, CY, cr, 0, 6.283); ctx.fill();
+
+      // 4.9.8: πυρήνας-πλάσμα + στροβιλισμοί αντίθετης απόχρωσης, «ανάσα» ~2.4 s, εκλάμψεις κάθε ~4.3 s
+      ctx.globalCompositeOperation = 'lighter';
+      const rc = R * .38, breath = .5 + .5 * Math.sin(t * 2.6179938), fu = (t + 1.3) % 4.3;
+      const flare = fu < .6 ? Math.sin(fu / .6 * Math.PI) ** 2 : 0, pr = rc * (.92 + .12 * breath + .15 * flare);
+      const pw = lerp3(domC, WHITE, .12), pd = lerp3(domC, [20, 26, 50], .35), pa = Math.min(1, .6 + .25 * breath + .3 * flare);
+      g = ctx.createRadialGradient(CX, CY, 0, CX, CY, pr);
+      g.addColorStop(0, `rgba(${pw[0] | 0},${pw[1] | 0},${pw[2] | 0},${.75 * pa})`); g.addColorStop(.3, `rgba(${domC[0] | 0},${domC[1] | 0},${domC[2] | 0},${.55 * pa})`);
+      g.addColorStop(.65, `rgba(${pd[0] | 0},${pd[1] | 0},${pd[2] | 0},${.18 * pa})`); g.addColorStop(1, `rgba(${domC[0] | 0},${domC[1] | 0},${domC[2] | 0},0)`);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(CX, CY, pr, 0, 6.283); ctx.fill();
+      const cA = (dom + 96) & 255, cB = (dom + 160) & 255;
+      ctx.globalAlpha = Math.min(1, (.5 + .3 * flare) * .5);
+      for (let k = 0; k < 3; k++) {
+        const sa = t * 1.4 + k * 2.0943952, orb = rc * (.38 + .1 * Math.sin(t * .9 + k));
+        const bx = CX + Math.cos(sa) * orb, by = CY + Math.sin(sa) * orb * .75, br = rc * .5;
+        ctx.drawImage(glow((k === 1 ? cB : cA) >> 3), bx - br, by - br, br * 2, br * 2);
+      }
+      ctx.lineCap = 'round'; ctx.lineWidth = 2;
+      ctx.globalAlpha = Math.min(1, .32 * (.7 + .3 * breath) + .25 * flare);
+      for (let k = 0; k < 2; k++) {
+        const ar = rc * (.55 + .18 * k), st = (k === 0 ? (t * 95) % 360 : 420 - (t * 130) % 360) * Math.PI / 180;
+        ctx.strokeStyle = HS.base[k === 0 ? cA : cB];
+        ctx.beginPath(); ctx.arc(CX, CY, ar, st, st + 1.92); ctx.stroke();
+      }
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
 
       // κύματα (από τον πυρήνα ή από το σημείο αφής): λάμπουν οι κόμβοι που περνάει το μέτωπο
       for (let k = waves.length - 1; k >= 0; k--) {
@@ -177,24 +241,57 @@
       }
 
       ctx.globalCompositeOperation = 'lighter';
-      // ακμές (πίσω πιο αχνές)
+      // ακμές (πίσω πιο αχνές), χρώμα από τη ζώνη μήκους
       ctx.lineWidth = .9;
-      for (const [i, k] of edges) {
-        const a = pn[i], b = pn[k], z = (a[2] + b[2]) / 2, al = .07 + .33 * ((z + 1) / 2);
-        ctx.strokeStyle = `rgba(200,215,245,${al})`;
+      for (let e = 0; e < edges.length; e++) {
+        const [i, k] = edges[e], a = pn[i], b = pn[k], z = (a[2] + b[2]) / 2;
+        ctx.globalAlpha = .06 + .30 * ((z + 1) / 2); ctx.strokeStyle = HS.edge[hidx(hph + eOff[e])];
         ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
       }
-      // σωματίδια πυρήνα
+      // 4.9.8: σωματίδια-δίνη με σύντομα ίχνη, χρώμα από τη γωνία τους
+      const K19 = R * 1.9;
       for (const c of core) {
-        const [x, y, z] = P(c), a = (.35 + .45 * ((z + 1) / 2)) * (.6 + .4 * Math.sin(t * c.f + c.tw));
-        const h = ctx.createRadialGradient(x, y, 0, x, y, c.s * 5);
-        h.addColorStop(0, `rgba(235,240,255,${a})`); h.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = h; ctx.fillRect(x - c.s * 5, y - c.s * 5, c.s * 10, c.s * 10);
+        for (let q = 2; q >= 0; q--) {
+          const tau = t - q * .07, th = c.th + c.w * tau, x = c.r * Math.cos(th), z = c.r * Math.sin(th);
+          const y = Math.max(-c.ym, Math.min(c.ym, c.y0 + c.amp * Math.sin(tau * c.fy + c.ph)));
+          const xa = x * cy + z * sy, z1 = -x * sy + z * cy, ya = y * cx - z1 * sx, z2 = y * sx + z1 * cx, s = 1 / (1.9 - z2 * .55);
+          const px = CX + xa * K19 * s, py = CY + ya * K19 * s, f = (z2 + 1) / 2;
+          const cbr = Math.max(.35, Math.min(1.25, 1.25 - Math.sqrt(c.r * c.r + y * y) / .8));
+          const a = Math.min(1, (.35 + .5 * f) * cbr * (1 - q * .36) * (q ? .6 : 1));
+          if (a <= .01) continue;
+          const hi = hidx(hph + th * .15915494), rad = c.s * (.8 + .4 * f) * (q ? .75 : 1);
+          ctx.globalAlpha = a; ctx.fillStyle = HS.hi[hi];
+          ctx.beginPath(); ctx.arc(px, py, rad, 0, 6.283); ctx.fill();
+          if (!q) { const gr = rad * 3.2; ctx.globalAlpha = a * .22; ctx.drawImage(glow(hi >> 3), px - gr, py - gr, gr * 2, gr * 2); }
+        }
       }
-      // κόμβοι
+      // 4.9.8: νήματα ενέργειας πυρήνας → τυχαίοι μπροστινοί κόμβοι (~0.3–0.6 s, τρεμοπαίζουν)
+      const step = (t * 20) | 0;
+      for (let j = 0; j < fil.length; j++) {
+        const F = fil[j], p0 = (t - F.t0) / F.dur;
+        if (F.k < 0 || p0 > 1 || F.t0 - t > 2) {
+          let pick = -1;
+          for (let tr = 0; tr < 10; tr++) { const k = Math.min(nodes.length - 1, frng() * nodes.length | 0); if (pn[k][2] > .35) { pick = k; break; } }
+          F.k = pick; F.t0 = t + frng() * .35; F.dur = .3 + frng() * .3; continue;
+        }
+        if (p0 < 0) continue;
+        const ex = pn[F.k][0], ey = pn[F.k][1], dx = ex - CX, dy = ey - CY, len = Math.max(1, Math.hypot(dx, dy));
+        const nx = -dy / len, ny = dx / len, seed = (F.t0 * 1000 | 0) + j * 7919, bow = (ihash(seed) - .5) * len * .35;
+        ctx.beginPath(); ctx.moveTo(CX, CY);
+        for (let sg = 1; sg < 7; sg++) {
+          const u = sg / 7, env = Math.sin(u * Math.PI), off = bow * env + (ihash(seed + sg * 131 + step * 977) - .5) * len * .12 * env;
+          ctx.lineTo(CX + dx * u + nx * off, CY + dy * u + ny * off);
+        }
+        ctx.lineTo(ex, ey);
+        const fa = Math.min(1, Math.sin(p0 * Math.PI) * (.55 + .45 * ihash(step * 13 + j * 101)));
+        ctx.strokeStyle = ctx.fillStyle = HS.hi[hidx(hph + nodes[F.k].h)];
+        ctx.globalAlpha = fa * .22; ctx.lineWidth = 2.6; ctx.stroke();
+        ctx.globalAlpha = fa * .85; ctx.lineWidth = 1; ctx.stroke();
+        ctx.globalAlpha = fa; ctx.beginPath(); ctx.arc(ex, ey, 2.2, 0, 6.283); ctx.fill();
+      }
+      // κόμβοι (μπροστινοί λίγο φωτεινότεροι)
       for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i], [x, y, z] = pn[i], f = (z + 1) / 2, tw = .75 + .25 * Math.sin(t * 2 + n.tw);
-        const base = n.warm ? [255, 205, 130] : [235, 242, 255];
         let bo = 0;
         for (const wv of waves) {
           const d = Math.hypot(x - wv.x, y - wv.y), e = (d - wv.front) / 16;
@@ -202,28 +299,26 @@
           if (!wv.core) bo += Math.max(0, 1 - d / (R * .65)) * wv.fade * .9; // κοντινοί κόμβοι στο σημείο αφής
         }
         bo = Math.min(1.1, bo * .75);
-        const a = Math.min(1, (.25 + .75 * f) * tw + bo * .8), s = (n.big ? 2.4 : 1.3) * (.7 + .5 * f) * (1 + bo * .7);
-        ctx.fillStyle = `rgba(${base[0]},${base[1]},${base[2]},${a})`;
+        const hi = hidx(hph + n.h);
+        const a = Math.min(1, (.2 + .6 * f) * tw * (1 + .25 * f) + bo * .8), s = (n.big ? 2.4 : 1.3) * (.7 + .5 * f) * (1 + .15 * f) * (1 + bo * .9);
+        ctx.globalAlpha = a; ctx.fillStyle = n.warm ? HS.hi[hi] : HS.node[hi];
         ctx.beginPath(); ctx.arc(x, y, s, 0, 6.283); ctx.fill();
         if (bo > .25) {
-          const h = ctx.createRadialGradient(x, y, 0, x, y, 9 + 6 * bo);
-          h.addColorStop(0, `rgba(${base[0]},${base[1]},${base[2]},${.5 * Math.min(1, bo)})`); h.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.fillStyle = h; ctx.fillRect(x - 16, y - 16, 32, 32);
+          const hr = 6 + 10 * bo; ctx.globalAlpha = Math.min(1, bo * .7); ctx.drawImage(glow(hi >> 3), x - hr, y - hr, hr * 2, hr * 2);
         } else if (n.big && f > .35) {
-          const h = ctx.createRadialGradient(x, y, 0, x, y, 12 * f + 4);
-          h.addColorStop(0, `rgba(${base[0]},${base[1]},${base[2]},${.45 * f * tw})`); h.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.fillStyle = h; ctx.fillRect(x - 16, y - 16, 32, 32);
+          const hr = 12 * f + 4; ctx.globalAlpha = .28 * f * tw; ctx.drawImage(glow(hi >> 3), x - hr, y - hr, hr * 2, hr * 2);
         }
       }
+      ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
 
       // δακτύλιοι-τόξα που γυρίζουν
       ctx.lineCap = 'round';
-      ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2.2;
-      ctx.beginPath(); ctx.arc(CX, CY, R * 1.2, .35 + t * .25, 1.35 + t * .25); ctx.stroke();
+      ctx.globalAlpha = .5; ctx.strokeStyle = HS.hi[dom]; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(CX, CY, R * 1.2, .35 + t * .25, 1.35 + t * .25); ctx.stroke(); ctx.globalAlpha = 1;
       ctx.strokeStyle = 'rgba(255,255,255,.10)'; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.arc(CX, CY, R * 1.2, 0, 6.283); ctx.stroke();
-      ctx.strokeStyle = 'rgba(240,196,120,.35)'; ctx.lineWidth = 1.4;
+      ctx.strokeStyle = 'rgba(255,150,90,.30)'; ctx.lineWidth = 1.4;
       ctx.beginPath(); ctx.arc(CX, CY, R * 1.32, 3.6 - t * .18, 4.3 - t * .18); ctx.stroke();
 
       // κομήτες: 'in' πυρήνας→δαχτυλίδι (ψυχρό λευκό), 'out' δαχτυλίδι→πυρήνας (χρυσό)

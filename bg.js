@@ -26,11 +26,11 @@
     const DPR = Math.min(w.devicePixelRatio || 1, mobile ? 1.25 : 1.5);
     const SPC0 = sprite('235,242,255'), SPW = sprite('255,205,130'), SFC0 = soft('200,218,255'), SFW = soft('255,210,140');
     // απόχρωση του ιστού με το χρώμα της μάρκας (scene().tint = 'r,g,b' ή null)
-    let SPC = SPC0, SFC = SFC0, LINE = 'rgb(190,210,245)', tintKey = null;
+    let SPC = SPC0, SFC = SFC0, LINE = 'rgb(160,180,215)', tintKey = null;
     const mixC = (a, b, k) => a.map((v, i) => Math.round(v + (b[i] - v) * k));
     function setTint(t) {
       if (t === tintKey) return; tintKey = t;
-      if (!t) { SPC = SPC0; SFC = SFC0; LINE = 'rgb(190,210,245)'; return; }
+      if (!t) { SPC = SPC0; SFC = SFC0; LINE = 'rgb(160,180,215)'; return; }
       const c = String(t).split(',').map(Number);
       SPC = sprite(mixC([235, 242, 255], c, .42).join(',')); SFC = soft(mixC([200, 218, 255], c, .6).join(','));
       LINE = 'rgb(' + mixC([190, 210, 245], c, .45).join(',') + ')';
@@ -47,7 +47,7 @@
     let CELL = 118, LMAX = 118;
     let GW = 1, GH = 1, head = new Int16Array(1), next = new Int16Array(MAXN), lkT = 0;
     const BIN = [new Int16Array(MAXN * 6), new Int16Array(MAXN * 6), new Int16Array(MAXN * 6), new Int16Array(MAXN * 6)], BN = new Int32Array(4);
-    const BA = [.14, .25, .39, .56];
+    const BA = [.1, .175, .27, .39]; // 4.9.5: αχνότερος ιστός
     // κατάσταση εστίασης / κυμάτων / νημάτων
     let fA = 0, FX = 0, FY = 0, FR = 0, haveF = false, lA = 0, ver = null, fils = [];
     const byKey = new Map(), shots = [], waves = [];
@@ -79,7 +79,11 @@
       bgL = document.createElement('canvas'); bgL.width = canvas.width; bgL.height = canvas.height;
       const g = bgL.getContext('2d'); g.scale(DPR, DPR);
       const gr = g.createRadialGradient(W * .5, H * .25, 0, W * .5, H * .25, Math.max(W, H) * .95);
-      gr.addColorStop(0, '#081024'); gr.addColorStop(.55, '#040813'); gr.addColorStop(1, '#010307'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+      gr.addColorStop(0, '#070B16'); gr.addColorStop(.55, '#05080F'); gr.addColorStop(1, '#04060A'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+      // 4.9.5: εντονότερη βινιέτα
+      const vg = g.createRadialGradient(W * .5, H * .42, 0, W * .5, H * .42, Math.max(W, H) * .78);
+      vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(.45, 'rgba(0,0,0,.15)'); vg.addColorStop(.8, 'rgba(0,0,0,.6)'); vg.addColorStop(1, 'rgba(0,0,0,.9)');
+      g.fillStyle = vg; g.fillRect(0, 0, W, H);
       if (full) {
         N = Math.max(220, Math.min(550, Math.round(W * H / 1150)));   // 390×844 → ~286, 360×780 → ~244
         // απόσταση συνδέσμων ανάλογη με τη μέση απόσταση των κόμβων (στο κινητό ~80px)
@@ -187,7 +191,7 @@
       ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
       ctx.globalCompositeOperation = 'lighter';
       if (fA > .01) {   // απαλή λάμψη γύρω από τη σφαίρα, εκεί που καταλήγει το ρεύμα
-        const s = FR * 7; ctx.globalAlpha = .16 * fA; ctx.drawImage(SFC, FX - s / 2, FY - s * .4, s, s);
+        const s = FR * 7; ctx.globalAlpha = .07 * fA; ctx.drawImage(SFC, FX - s / 2, FY - s * .4, s, s);
       }
       // σύνδεσμοι σε 4 επίπεδα φωτεινότητας (ένα stroke το καθένα)
       BN.fill(0);
@@ -204,7 +208,7 @@
         ctx.globalAlpha = BA[b]; ctx.stroke(); }
       // κόμβοι
       for (let i = 0; i < N; i++) { if (AL[i] < .015) continue; const s = SS[i];
-        ctx.globalAlpha = AL[i]; ctx.drawImage(WARM[i] || (wWarm && wK > 0 && Math.abs(Y[i] - wF) < 50) ? SPW : SPC, X[i] - s / 2, Y[i] - s / 2, s, s); }
+        ctx.globalAlpha = AL[i] * .7; ctx.drawImage(WARM[i] || (wWarm && wK > 0 && Math.abs(Y[i] - wF) < 50) ? SPW : SPC, X[i] - s / 2, Y[i] - s / 2, s, s); }
 
       // ---------- νήματα από τις κάρτες προς τη σφαίρα ----------
       if (fils.length && (lA > .01 || shots.length)) {
@@ -214,7 +218,7 @@
         for (const f of fils) {
           f.boost *= Math.exp(-dt * 1.6);
           if (f.maxY < top || f.minY > bot) continue;
-          const p = f.p, a = lA * .85, bo = f.boost, spr = f.warm ? SPW : SPC;
+          const p = f.p, a = lA * .55, bo = f.boost, spr = f.warm ? SPW : SPC;
           if (a + bo < .01) continue;
           ctx.globalAlpha = Math.min(1, a * (1 + bo * 1.8)); ctx.strokeStyle = f.grad; ctx.lineWidth = 1.2 + bo * 2; ctx.stroke(f.path);
           let s = 130 + bo * 110; ctx.globalAlpha = Math.min(1, (.16 + .06 * Math.sin(t * 1.4 + f.ph * 6) + bo * .5) * a);

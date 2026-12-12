@@ -586,16 +586,19 @@ window.addEventListener('popstate', e => {
 });
 
 async function render() {
-  const key = route.view === 'brand' ? 'brand:' + route.id : route.view === 'inbox' ? 'inbox' : 'home';
+  const key = route.view === 'brand' ? 'brand:' + route.id : route.view === 'amBrand' ? 'am:' + route.id : route.view === 'inbox' || route.view === 'am' ? route.view : 'home';
   const prevKey = shownKey;
   const changed = key !== shownKey;
   const keepY = window.scrollY;
   const old = urls; urls = [];
   stopSphere(); // η αρχική θα ξεκινήσει καινούργια· στις άλλες οθόνες δεν τρέχει
   stopMini();
+  if (window.stopAmOrb) stopAmOrb();
   bgTint = null;
   if (route.view === 'brand') await renderBrand(route.id);
   else if (route.view === 'inbox') await renderInbox();
+  else if (route.view === 'am') await renderAm();
+  else if (route.view === 'amBrand') await renderAmBrand(route.id);
   else await renderHome();
   old.forEach(u => URL.revokeObjectURL(u)); // μετά τη νέα οθόνη, για να μην αναβοσβήνουν οι εικόνες
   const scr = $('#app .screen');
@@ -899,9 +902,10 @@ async function renderHome() {
     <div class="toprow">
       <button class="sync-pill" id="syncPill"><span class="dot"></span><span class="t"></span></button>
       <span class="tr-r"><button class="spark" id="askBtn" aria-label="Ρώτα το αρχείο">${svg('spark')}</button>
+      <button class="spark vin" id="vinBtn" aria-label="Σάρωση VIN">${svg('scan')}</button>
       <button class="avatar" id="homeMore" aria-label="Ρυθμίσεις">${email ? esc(email[0].toLocaleUpperCase('el')) : svg('user')}</button></span>
     </div>
-    <h1 class="large-title">Μάρκες</h1>
+    <div class="title-row"><h1 class="large-title">Μάρκες</h1>${amOrbHtml()}</div>
     <label class="search">${svg('search')}<input id="search" type="search" placeholder="Αναζήτηση σε όλο το αρχείο" value="${esc(searchText)}" autocomplete="off" enterkeyhint="search"></label>
     ${!isStandalone() && isIOS() ? (inAppBrowser()
       ? `<div class="banner warn"><span class="bsq red">${svg('share')}</span>
@@ -934,8 +938,13 @@ async function renderHome() {
       grid.innerHTML = `<div class="empty">${brands.length ? 'Δεν βρέθηκε μάρκα.' : 'Δεν υπάρχουν μάρκες ακόμα.<br><span class="muted">Πάτα το + για να ξεκινήσεις.</span>'}</div>`;
       return;
     }
-    grid.innerHTML = shown.map(b => `<button class="brand-cell slab" data-id="${b.id}">
-        ${logoHtml(b)}<span class="name">${esc(b.name)}</span><span class="count">${esc(itemsText((stats[b.id] || { n: 0 }).n, (stats[b.id] || { notes: 0 }).notes, true))}</span></button>`).join('');
+    // 4.9.13: «κύκλοι με λάμψη» — λευκό στρογγυλό λογότυπο μέσα σε δαχτυλίδι στο χρώμα της μάρκας, όπως τα δαχτυλίδια της σφαίρας
+    grid.innerHTML = shown.map(b => {
+      const x = stats[b.id] || { n: 0, notes: 0 }, tot = x.n + x.notes;
+      return `<button class="brand-cell glow" data-id="${b.id}" style="${cellVars(b)}"><span class="gring">${logoHtml(b, 'logo')}${tot ? `<span class="gcnt">${tot > 9999 ? '9999+' : tot}</span>` : ''}</span>
+        <span class="name">${esc(b.name)}</span><span class="count">${esc(filesText(tot))}</span></button>`;
+    }).join('');
+    fillCellColors(shown, grid);
   };
   const hero = $('#hero');
   const drawHero = () => {
@@ -955,6 +964,7 @@ async function renderHome() {
     drawHero();
   }
   homeExtras({ brands: allBrands, items });
+  amOrbBind();
   $('#search').oninput = e => { searchText = e.target.value; draw(); drawClip(); drawHero(); };
   $('#search').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
   $('#addBrand').onclick = newBrand;
@@ -964,6 +974,29 @@ async function renderHome() {
   if ($('#backupLater')) $('#backupLater').onclick = () => { localStorage.setItem('backupSnooze', String(Date.now() + 3 * DAY)); render(); };
   if ($('#howInstall')) $('#howInstall').onclick = showInstallHelp;
   checkClipboard();
+}
+
+/** Χρώμα δαχτυλιδιού: το κυρίαρχο χρώμα του λογότυπου (dominantColor), αλλιώς #5B8CFF. */
+const CELL_RING = '#5B8CFF';
+function cellRing(b) { return b.color && b.color.toUpperCase() !== MONO_FALLBACK ? b.color : CELL_RING; }
+function cellVars(b) {
+  const c = rgbOf(cellRing(b)), t = c.map(v => Math.round(255 + (v - 255) * .35));
+  return `--rc:${c.join(',')};--rt:rgb(${t.join(',')})`;
+}
+/** Λογότυπα χωρίς υπολογισμένο χρώμα (π.χ. ήρθαν από συγχρονισμό): υπολογισμός στο παρασκήνιο, ένα-ένα. */
+let cellColorBusy = false;
+async function fillCellColors(list, grid) {
+  if (cellColorBusy) return;
+  cellColorBusy = true;
+  try {
+    for (const b of list) {
+      if (!b.logo || b.color) continue;
+      await ensureBrandColor(b);
+      const el = grid.isConnected && grid.querySelector(`.brand-cell[data-id="${b.id}"]`);
+      if (el) el.setAttribute('style', cellVars(b));
+      await sleep(16);
+    }
+  } finally { cellColorBusy = false; }
 }
 
 function newBrand() {
@@ -1012,7 +1045,7 @@ function pinnedNote(b) {
 async function ringOf(id) {
   if (!favRing) { // π.χ. άνοιξε κατευθείαν σε μάρκα
     const used = {};
-    for (const it of await DB.all('items')) used[it.brandId] = (used[it.brandId] || 0) + 1;
+    for (const it of await DB.all('items')) if (!isAm(it)) used[it.brandId] = (used[it.brandId] || 0) + 1;
     const brands = await DB.all('brands');
     for (const b of brands) if (b.notes && b.notes.trim()) used[b.id] = (used[b.id] || 0) + 1;
     favRing = new Map(topBrands(brands, used).map((b, i) => [b.id, ringWarm(i)]));
@@ -1882,6 +1915,7 @@ const Sync = {
     await step(() => this.pushTombs(tok, me));
     await step(() => this.pushBrands(tok, me));
     await step(() => this.repair(tok, me));
+    await step(() => this.probeAm(tok));
     await step(() => this.pushItems(tok, me, force));
     if (errs.length) throw errs[0];
     return n;
@@ -1984,6 +2018,10 @@ const Sync = {
       if (!local && !this.quiet && this.events) this.events.push(['in', brand.id]);
       const it = local || { created: o.created || o.updated, thumb: null };
       it.uid = o.uid; it.brandId = brand.id; it.note = o.note || ''; it.updated = o.updated || 0; it.dirty = 0;
+      // 4.9 Aftermarket: section/meta από το cloud — ποτέ δεν σβήνει τοπικές τιμές με null (στήλες που λείπουν / παλιά εφαρμογή)
+      if (o.section) it.section = o.section;
+      if (o.meta != null) { try { it.meta = typeof o.meta === 'string' ? JSON.parse(o.meta) : o.meta; } catch (e) { } }
+      if (o.section) delete it.metaPending;
       it.date = o.date == null ? (o.created || Date.now()) : o.date;
       let blob = null;
       if (o.kind === 'link') {
@@ -2084,6 +2122,7 @@ const Sync = {
   /** Ετοιμάζει τη γραμμή ενός στοιχείου· για αρχεία, πρώτα ανεβαίνει το αρχείο. null = όχι ακόμα (π.χ. φτιάχνεται μικρογραφία). */
   async prepItem(tok, me, it, b) {
     const row = { uid: it.uid, brand_uid: b.uid, note: it.note || null, date: it.date || null, created: it.created || it.updated, updated: it.updated, deleted: false };
+    if (it.section && !this.s.amNoCols) { row.section = it.section; row.meta = it.meta || null; }
     if (it.type === 'link') return Object.assign(row, { kind: 'link', url: it.url, title: it.title || null, file: null, mime: null, duration: 0 });
     if (it.type === 'note') return Object.assign(row, { kind: 'note', file: null, mime: null, url: null, title: null, duration: 0 });
     if (it.needThumb && Date.now() - (it.created || 0) < 120000) return null; // από κοινοποίηση: πρώτα η μετατροπή/μικρογραφία
@@ -2136,8 +2175,22 @@ const Sync = {
       for (const { it } of list) { if (it.fresh && this.events) this.events.push(['out', it.brandId]); await this.clean('items', it.id, it.updated); }
       this.pushed = (this.pushed || 0) + list.length;
     };
+    // 4.9 Aftermarket: ο server δεν έχει ακόμα τις στήλες section/meta → στέλνονται χωρίς αυτές (φαίνονται ως
+    // φωτογραφίες/σημειώσεις στις παλιές εφαρμογές) και μένουν metaPending για να ξανασταλούν όταν μπουν οι στήλες.
+    const missingCol = e => /PGRST204|column .*(section|meta)|(section|meta).* column/i.test(String(e && e.message || e));
+    const stripAm = async list => {
+      for (const x of list) if (x.row.section !== undefined || x.it.section) {
+        delete x.row.section; delete x.row.meta;
+        const cur = await DB.get('items', x.it.id); if (cur && !cur.metaPending) { cur.metaPending = 1; await DB.rawPut('items', cur); }
+      }
+    };
+    if (this.s.amNoCols) await stripAm(ready);
     for (let i = 0; i < ready.length; i += 50) {
       const chunk = ready.slice(i, i + 50);
+      if (!this.s.amNoCols && chunk.some(x => x.row.section)) {
+        try { await this.upsert('items', chunk.map(x => x.row), tok); await ok(chunk); continue; }
+        catch (e) { if (missingCol(e)) { this.save({ amNoCols: 1, amProbeAt: Date.now() }); await stripAm(chunk); } }
+      }
       try { await this.upsert('items', chunk.map(x => x.row), tok); await ok(chunk); }
       catch (e) { // η ομάδα απέτυχε → ένα-ένα, για να περάσουν όσα γίνεται
         for (const x of chunk) {
@@ -2147,6 +2200,16 @@ const Sync = {
       }
     }
     if (errs.length) throw new Error(`${errs.length} ${errs.length === 1 ? 'στοιχείο δεν ανέβηκε' : 'στοιχεία δεν ανέβηκαν'} ακόμα (θα ξαναδοκιμάσει): ${errs[0].message || errs[0]}`);
+  },
+
+  /** Aftermarket: αν λείπουν οι στήλες section/meta, ξαναελέγχει κάθε ~6 ώρες· μόλις μπουν, ξαναστέλνονται όσα στάλθηκαν χωρίς αυτές. */
+  async probeAm(tok) {
+    if (!this.s.amNoCols || Date.now() - (this.s.amProbeAt || 0) < 6 * 3600e3) return;
+    const r = await this.http('GET', '/rest/v1/items?select=uid,section,meta&limit=1', { tok });
+    this.save({ amProbeAt: Date.now() });
+    if (r.code >= 400) return;
+    this.save({ amNoCols: 0 });
+    for (const it of await DB.all('items')) if (it.metaPending) { it.dirty = 1; it.updated = Date.now(); delete it.metaPending; await DB.rawPut('items', it); }
   },
 
   /** Μία φορά: ό,τι δεν έφτασε ποτέ στο cloud ή έφτασε με λάθος είδος/τύπο, ξαναμπαίνει για ανέβασμα (upsert με το ίδιο uid). */
@@ -2549,7 +2612,7 @@ async function boot() {
 async function introLogos() {
   if (!window.Intro || !Intro.running) return;
   const brands = (await DB.all('brands')).filter(b => !isInbox(b) && b.logo), used = {};
-  for (const it of await DB.all('items')) used[it.brandId] = (used[it.brandId] || 0) + 1;
+  for (const it of await DB.all('items')) if (!isAm(it)) used[it.brandId] = (used[it.brandId] || 0) + 1;
   brands.sort((a, b) => (used[b.id] || 0) - (used[a.id] || 0));
   const imgs = await Promise.all(brands.slice(0, 8).map(b => loadImage(b.logo).catch(() => null)));
   Intro.logos(imgs);
