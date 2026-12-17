@@ -4,6 +4,7 @@
    Ρολόι από το 1ο σχεδιασμένο καρέ· πάτημα/κλικ = κατευθείαν στο θρυμμάτισμα· δίχτυ ασφαλείας 6″· μειωμένη κίνηση → σβήσιμο. */
 (function (w) {
   'use strict';
+  const INTRO_LOGO = 'icons/intro-logo.webp';
   const SHATTER = 3.35, TOTAL = 4.45, SAFETY = 6000;
   const ease = u => u < 0 ? 0 : u > 1 ? 1 : u * u * (3 - 2 * u);
   // γεωμετρία: εικοσάεδρο υποδιαιρεμένο 3×
@@ -39,6 +40,7 @@
     if (o.reduce) { ov.classList.add('rm'); setTimeout(function () { finish(true); }, 420); return api; }
 
     let BR = FALLBACK;
+    const LOGO = new Image(); LOGO.src = o.logoSrc || INTRO_LOGO;
     api.logos = function (list) {
       if (!list || !list.length) return;
       BR = list.filter(Boolean).slice(0, 10).map(b => { if (b.tagName === 'IMG') return { mono: '', col: '#9fb3d9', ink: '#333', img: b }; let img = null; if (b.logo) { img = new Image(); img.src = b.logo; } return { mono: b.mono || '?', col: b.col || '#2a6ebb', ink: b.col || '#2a6ebb', img: img }; });
@@ -87,7 +89,11 @@
         x.globalAlpha = 1; x.globalCompositeOperation = 'lighter';
         if (u > 0.97) { x.strokeStyle = 'rgba(255,200,140,' + (1.05 - u) * 8 + ')'; x.lineWidth = 2; x.beginPath(); x.arc(CX, CY, R * (1 + (u - 0.97) * 6), 0, 7); x.stroke(); } });
       x.globalCompositeOperation = 'source-over'; const ta = ease((T - 0.3) / 0.5) * (1 - ease((T - 3.2) / 0.3));
-      if (ta > 0) { x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillStyle = 'rgba(235,240,255,' + ta + ')'; x.font = '600 ' + Math.round(16 * Math.min(S, 1.4)) + 'px Roboto,Inter,Segoe UI,sans-serif'; x.fillText('IMMOBILIZER', CX, H * 0.82); }
+      if (ta > 0) {
+        if (LOGO.complete && LOGO.naturalWidth) {   // λογότυπο Κλειδιά.BIZ (με μπλε λάμψη) στη θέση του «IMMOBILIZER»
+          const lw = 230 * Math.min(S, 1.3), lh = lw * LOGO.naturalHeight / LOGO.naturalWidth, ly = H * 0.80 + 8 * (1 - ease((T - 0.3) / 0.6));
+          x.globalAlpha = ta; x.drawImage(LOGO, CX - lw / 2, ly - lh / 2, lw, lh); x.globalAlpha = 1;
+        } else { x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillStyle = 'rgba(235,240,255,' + ta + ')'; x.font = '600 ' + Math.round(16 * Math.min(S, 1.4)) + 'px Roboto,Inter,Segoe UI,sans-serif'; x.fillText('IMMOBILIZER', CX, H * 0.82); } }
       // θρυμμάτισμα
       if (T > SHATTER) {
         const sh = ease((T - SHATTER) / 1.0), br = ease((T - 3.3) / 0.08) * (1 - ease((T - 3.42) / 0.25));
