@@ -145,44 +145,43 @@ function makeFlipper(cell, b, counts) {
   document.body.appendChild(host);
   return { host, inner };
 }
-/** Πάτημα σε μάρκα: γυρίζει 180° (~420ms) δείχνοντας την πίσω όψη και μετά ανοίγει η μάρκα. */
+/** 4.9.17 (όπως Android): πάτημα σε μάρκα → η οθόνη της μάρκας αποκαλύπτεται από έναν κύκλο που μεγαλώνει από
+ *  τον κύκλο που πατήθηκε (~500ms, ease-out), με λεπτό δαχτυλίδι στο χρώμα της μάρκας στην άκρη του· το λογότυπο
+ *  γλιστράει στη θέση του στην κεφαλίδα (~550ms). */
+let revBusy = false;
 async function flipOpen(cell, id) {
   if (reduceMotion() || !cell.animate) return go({ view: 'brand', id });
-  if (document.querySelector('.flipper')) return;
+  if (revBusy) return;
+  revBusy = true; setTimeout(() => { revBusy = false; }, 650);
+  const ring0 = $('.logo', cell) || cell, sr = ring0.getBoundingClientRect();
   const b = await DB.get('brands', id);
-  if (!b) return;
-  const counts = $('.count', cell) ? $('.count', cell).textContent : '';
-  const { host, inner } = makeFlipper(cell, b, counts);
-  cell.style.visibility = 'hidden';
-  const a = inner.animate([
-    { transform: 'rotateY(0deg) scale(1)' },
-    { transform: 'rotateY(90deg) scale(1.1)', offset: .5 },
-    { transform: 'rotateY(180deg) scale(1.14)' }], { duration: 420, easing: 'cubic-bezier(.45,.05,.25,1)', fill: 'forwards' });
-  await a.finished.catch(() => { });
-  flipBackId = id;
   go({ view: 'brand', id });
-  host.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: 'forwards' }).finished.then(() => host.remove(), () => host.remove());
+  let scr = null;
+  for (let i = 0; i < 40 && !scr; i++) { await new Promise(r => requestAnimationFrame(r)); const s = $('#app .screen.brand'); if (s && s.isConnected) scr = s; }
+  if (!scr || !sr.width) return;
+  scr.classList.remove('in-fwd', 'in-back');
+  const dr = scr.getBoundingClientRect(), ccx = sr.left + sr.width / 2, ccy = sr.top + sr.height / 2;
+  const cx = ccx - dr.left, cy = ccy - dr.top, r0 = Math.max(10, Math.min(sr.width, sr.height) / 2);
+  const R = Math.hypot(Math.max(ccx, innerWidth - ccx), Math.max(ccy, innerHeight - ccy)) + 20;
+  const ez = 'cubic-bezier(.2,0,0,1)';
+  scr.animate([{ clipPath: `circle(${r0}px at ${cx}px ${cy}px)` }, { clipPath: `circle(${R}px at ${cx}px ${cy}px)` }], { duration: 500, easing: ez });
+  const hex = b ? brandHex(b) : '#5b8cff', [r, g, bl] = rgbOf(lighter(hex)), col = `${r},${g},${bl}`;
+  const ring = document.createElement('div');
+  ring.style.cssText = `position:fixed;left:${ccx - r0}px;top:${ccy - r0}px;width:${2 * r0}px;height:${2 * r0}px;border-radius:50%;pointer-events:none;z-index:900;border:2px solid rgba(${col},.95);box-shadow:0 0 18px rgba(${col},.8),inset 0 0 12px rgba(${col},.5)`;
+  document.body.appendChild(ring);
+  ring.animate([{ transform: 'scale(1)', opacity: .95 }, { transform: `scale(${R / r0})`, opacity: 0 }], { duration: 500, easing: ez }).finished.catch(() => { }).then(() => ring.remove());
+  const dl = $('#logoBtn .logo', scr);
+  if (dl) { const tr = dl.getBoundingClientRect(); if (tr.width) { const k = sr.width / tr.width;
+    dl.animate([{ transform: `translate(${ccx - (tr.left + tr.width / 2)}px,${ccy - (tr.top + tr.height / 2)}px) scale(${k})` }, { transform: 'none' }], { duration: 550, easing: 'cubic-bezier(.42,0,.58,1)' }); } }
 }
-/** Επιστροφή στην αρχική: η κάρτα της μάρκας γυρίζει πίσω στη μπροστινή όψη. */
-async function flipReturn() {
-  const id = flipBackId; flipBackId = null;
-  if (id == null || reduceMotion()) return;
-  const cell = document.querySelector(`#grid .brand-cell[data-id="${id}"]`);
-  if (!cell) return;
-  const r = cell.getBoundingClientRect();
-  if (r.bottom < 0 || r.top > innerHeight) return;
-  const b = await DB.get('brands', id);
-  if (!b || !cell.isConnected) return;
-  const { host, inner } = makeFlipper(cell, b, $('.count', cell) ? $('.count', cell).textContent : '');
-  cell.style.visibility = 'hidden';
-  const a = inner.animate([
-    { transform: 'rotateY(180deg) scale(1.14)' },
-    { transform: 'rotateY(90deg) scale(1.1)', offset: .5 },
-    { transform: 'rotateY(0deg) scale(1)' }], { duration: 420, easing: 'cubic-bezier(.45,.05,.25,1)', fill: 'forwards' });
-  await a.finished.catch(() => { });
-  cell.style.visibility = '';
-  host.remove();
+/** 4.9.15/4.9.17: σε κάθε επίσκεψη της αρχικής οι κύκλοι των μαρκών εμφανίζονται κλιμακωτά (40ms ο καθένας, άνοδος 8px, 280ms). */
+function cascadeHome() {
+  if (reduceMotion()) return;
+  let i = 0;
+  document.querySelectorAll('#grid .brand-cell').forEach(c => { const r = c.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight || !c.animate) return;
+    c.animate([{ opacity: 0, transform: 'translateY(8px) scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 280, delay: i * 40, easing: 'cubic-bezier(.2,0,0,1)', fill: 'backwards' }); i++; });
 }
+async function flipReturn() { flipBackId = null; cascadeHome(); }
 /** Μάρκα στα δαχτυλίδια της σφαίρας: περιστροφή 360° και μετά άνοιγμα. */
 function spinOpen(fav, id) {
   if (reduceMotion()) return go({ view: 'brand', id });

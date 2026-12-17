@@ -611,9 +611,8 @@ async function render() {
   navDir = 'fwd';
   onScroll();
   bgDirty();
-  if (changed && key === 'home' && prevKey && prevKey.startsWith('brand:')) {
-    if (wasBack && flipBackId === +prevKey.slice(6)) requestAnimationFrame(() => flipReturn()); else flipBackId = null;
-  }
+  if (changed && key === 'home' && prevKey && wasBack) requestAnimationFrame(() => cascadeHome()); // 4.9.17: κλιμακωτοί κύκλοι
+  flipBackId = null;
 }
 
 /* μικρός τίτλος πάνω όταν κυλάει η σελίδα (όπως στο iOS) */
